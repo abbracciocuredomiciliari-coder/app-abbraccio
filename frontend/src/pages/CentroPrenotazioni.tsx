@@ -4,6 +4,7 @@ import api from '../api/api';
 import { useAuth } from '../context/AuthContext';
 import { Syringe, HeartPulse, ClipboardList, Plus, X, ChevronLeft, ChevronRight, Calendar, Clock, User, CheckCircle, Trash2, ChevronDown, ChevronUp, UserCheck, Eye, TestTube2, Bandage, Activity, CalendarDays, Users, Copy, Search, Download, Mail, Pencil, FileText, Calculator } from 'lucide-react';
 import CalcolatorePreventivoListino, { RisultatoCalcolatore } from '../components/CalcolatorePreventivoListino';
+import RicercaSelect from '../components/RicercaSelect';
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getDaysInMonth(y: number, m: number) { return new Date(y, m + 1, 0).getDate(); }
 function getFirstDayOfMonth(y: number, m: number) { const d = new Date(y, m, 1).getDay(); return d === 0 ? 6 : d - 1; }
@@ -459,6 +460,11 @@ export default function CentroPrenotazioni() {
 
     // Occorrenze dei giorni selezionati nell'intero periodo (data inizio → data fine)
     const occorrenzePiano = useMemo(() => contaOccorrenzeGiorni(fpDate, fpFine, fpGiorni), [fpDate, fpFine, fpGiorni]);
+    const accessiPiano = occorrenzePiano || 1;
+    const oreTotaliPiano = (fpTipo === 'assistenziale' ? fpOre : 1) * accessiPiano;
+    const compensoTotalePiano = fpCompenso === 'orario' ? oreTotaliPiano * fpTariffa : fpCompenso === 'fisso' ? accessiPiano * fpTariffa : 0;
+    const opzioniPazienti = useMemo(() => pazienti.map(p => ({ value: p._id, label: `${p.firstName} ${p.lastName}` })), [pazienti]);
+    const opzioniStaff = useMemo(() => staff.map(s => ({ value: s._id, label: `${s.firstName} ${s.lastName}`, sub: s.role })), [staff]);
 
     useEffect(() => {
         if (fpTipo === 'assistenziale' && fpCompenso === 'orario') {
@@ -1033,8 +1039,8 @@ export default function CentroPrenotazioni() {
               <button className="tw-bg-transparent tw-border-0 tw-cursor-pointer tw-text-slate-500 hover:tw-text-slate-700 tw-transition-colors" onClick={() => setShowFP(false)}><X size={22}/></button>
             </div>
             <div className="tw-grid tw-gap-3.5">
-              <label className="tw-font-semibold tw-text-sm">Paziente *<select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-sky-500/20 focus:tw-border-sky-500" value={fP.patient} onChange={e => setFP(f => ({ ...f, patient: e.target.value }))}><option value="">Seleziona...</option>{pazienti.map(p => <option key={p._id} value={p._id}>{p.firstName} {p.lastName}</option>)}</select></label>
-              <label className="tw-font-semibold tw-text-sm">Operatore<select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-sky-500/20 focus:tw-border-sky-500" value={fP.staff} onChange={e => setFP(f => ({ ...f, staff: e.target.value }))}><option value="">Da assegnare...</option>{staff.map(s => <option key={s._id} value={s._id}>{s.firstName} {s.lastName} — {s.role}</option>)}</select></label>
+              <label className="tw-font-semibold tw-text-sm">Paziente *<RicercaSelect opzioni={opzioniPazienti} value={fP.patient} onChange={v => setFP(f => ({ ...f, patient: v }))} placeholder="Scrivi il nome del paziente…" className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-sky-500/20 focus:tw-border-sky-500"/></label>
+              <label className="tw-font-semibold tw-text-sm">Operatore<RicercaSelect opzioni={opzioniStaff} value={fP.staff} onChange={v => setFP(f => ({ ...f, staff: v }))} placeholder="Scrivi il nome dell'operatore…" className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-sky-500/20 focus:tw-border-sky-500"/></label>
               <div className="tw-grid tw-grid-cols-2 tw-gap-3">
                 <label className="tw-font-semibold tw-text-sm">Data *<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-sky-500/20 focus:tw-border-sky-500" type="date" value={fP.dataPrelievo} onChange={e => setFP(f => ({ ...f, dataPrelievo: e.target.value }))}/></label>
                 <label className="tw-font-semibold tw-text-sm">Orario<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-sky-500/20 focus:tw-border-sky-500" type="time" value={fP.orario} onChange={e => setFP(f => ({ ...f, orario: e.target.value }))}/></label>
@@ -1057,8 +1063,8 @@ export default function CentroPrenotazioni() {
               <button className="tw-bg-transparent tw-border-0 tw-cursor-pointer tw-text-slate-500 hover:tw-text-slate-700 tw-transition-colors" onClick={() => setShowFE(false)}><X size={22}/></button>
             </div>
             <div className="tw-grid tw-gap-3.5">
-              <label className="tw-font-semibold tw-text-sm">Paziente *<select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-violet-500/20 focus:tw-border-violet-500" value={fE.patient} onChange={e => setFE(f => ({ ...f, patient: e.target.value }))}><option value="">Seleziona...</option>{pazienti.map(p => <option key={p._id} value={p._id}>{p.firstName} {p.lastName}</option>)}</select></label>
-              <label className="tw-font-semibold tw-text-sm">Operatore<select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-violet-500/20 focus:tw-border-violet-500" value={fE.staff} onChange={e => setFE(f => ({ ...f, staff: e.target.value }))}><option value="">Da assegnare...</option>{staff.map(s => <option key={s._id} value={s._id}>{s.firstName} {s.lastName} — {s.role}</option>)}</select></label>
+              <label className="tw-font-semibold tw-text-sm">Paziente *<RicercaSelect opzioni={opzioniPazienti} value={fE.patient} onChange={v => setFE(f => ({ ...f, patient: v }))} placeholder="Scrivi il nome del paziente…" className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-violet-500/20 focus:tw-border-violet-500"/></label>
+              <label className="tw-font-semibold tw-text-sm">Operatore<RicercaSelect opzioni={opzioniStaff} value={fE.staff} onChange={v => setFE(f => ({ ...f, staff: v }))} placeholder="Scrivi il nome dell'operatore…" className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-violet-500/20 focus:tw-border-violet-500"/></label>
               <div className="tw-grid tw-grid-cols-2 tw-gap-3">
                 <label className="tw-font-semibold tw-text-sm">Data *<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-violet-500/20 focus:tw-border-violet-500" type="date" value={fE.dataEsame} onChange={e => setFE(f => ({ ...f, dataEsame: e.target.value }))}/></label>
                 <label className="tw-font-semibold tw-text-sm">Orario<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-violet-500/20 focus:tw-border-violet-500" type="time" value={fE.orario} onChange={e => setFE(f => ({ ...f, orario: e.target.value }))}/></label>
@@ -1134,10 +1140,7 @@ export default function CentroPrenotazioni() {
                         const info = MACRO_CATEGORIE_LABELS[cat];
                         return (<div className="tw-mb-2.5" key={cat}>
                               <label className={`tw-font-semibold tw-text-sm ${MACRO_TEXT[cat]}`}>{info.label} — Operatore
-                                <select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={fpStaffPerCat[cat]} onChange={e => setFpStaffPerCat(prev => ({ ...prev, [cat]: e.target.value }))}>
-                                  <option value="">{fpStaff ? '— Usa operatore principale —' : '— Seleziona —'}</option>
-                                  {staff.map(s => <option key={s._id} value={s._id}>{s.firstName} {s.lastName} — {s.role}</option>)}
-                                </select>
+                                <RicercaSelect opzioni={opzioniStaff} value={fpStaffPerCat[cat]} onChange={v => setFpStaffPerCat(prev => ({ ...prev, [cat]: v }))} placeholder={fpStaff ? 'Scrivi nome (vuoto = operatore principale)…' : 'Scrivi il nome dell’operatore…'}/>
                               </label>
                             </div>);
                     })}
@@ -1153,8 +1156,8 @@ export default function CentroPrenotazioni() {
                 })}
                     </div>
                   </div>)}
-                <label className="tw-font-semibold tw-text-sm">Paziente *<select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={fpPaz} onChange={e => setFpPaz(e.target.value)}><option value="">Seleziona...</option>{pazienti.map(p => <option key={p._id} value={p._id}>{p.firstName} {p.lastName}</option>)}</select></label>
-                <label className="tw-font-semibold tw-text-sm">Operatore (opzionale)<select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={fpStaff} onChange={e => setFpStaff(e.target.value)}><option value="">Seleziona...</option>{staff.map(s => <option key={s._id} value={s._id}>{s.firstName} {s.lastName} — {s.role}</option>)}</select></label>
+                <label className="tw-font-semibold tw-text-sm">Paziente *<RicercaSelect opzioni={opzioniPazienti} value={fpPaz} onChange={setFpPaz} placeholder="Scrivi il nome del paziente…"/></label>
+                <label className="tw-font-semibold tw-text-sm">Operatore (opzionale)<RicercaSelect opzioni={opzioniStaff} value={fpStaff} onChange={setFpStaff} placeholder="Scrivi il nome dell'operatore…"/></label>
                 {(fpTipo === 'prestazionale' || fpTipo === 'assistenziale') && (<label className="tw-font-semibold tw-text-sm">Prestazione dal tariffario
                     <select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={fpTariffarioSel} onChange={e => {
                     const id = e.target.value;
@@ -1215,6 +1218,15 @@ export default function CentroPrenotazioni() {
                   <label className="tw-font-semibold tw-text-sm">Tipo compenso<select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={fpCompenso} onChange={e => setFpCompenso(e.target.value as any)}><option value="nessuno">Nessuno</option><option value="orario">Orario (€/h)</option><option value="fisso">Fisso (€/accesso)</option></select></label>
                   {fpCompenso !== 'nessuno' && <label className="tw-font-semibold tw-text-sm">{fpCompenso === 'orario' ? 'Tariffa operatore (€/h)' : 'Tariffa (€)'}<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" type="number" value={fpTariffa} onChange={e => setFpTariffa(Number(e.target.value))} min={0} step={0.5}/></label>}
                 </div>
+                {fpCompenso !== 'nessuno' && (
+                  <div className="tw-rounded-lg tw-border tw-border-emerald-200 tw-bg-emerald-50 tw-p-3 tw-text-sm tw-space-y-1">
+                    <div>👤 <strong>Totale a operatore:</strong> €{compensoTotalePiano.toFixed(2)}
+                      <span className="tw-text-xs tw-text-slate-500"> {fpCompenso === 'orario' ? `(${oreTotaliPiano}h totali × €${fpTariffa.toFixed(2)}/h)` : `(${accessiPiano} accessi × €${fpTariffa.toFixed(2)})`}</span>
+                    </div>
+                    {fpCosto > 0 && <div>💰 <strong>Totale costo al paziente:</strong> €{fpCosto.toFixed(2)}</div>}
+                    {fpCosto > 0 && <div className={(fpCosto - compensoTotalePiano) >= 0 ? 'tw-text-emerald-700' : 'tw-text-red-600'}>📊 <strong>Margine stimato:</strong> €{(fpCosto - compensoTotalePiano).toFixed(2)}</div>}
+                  </div>
+                )}
                 <label className="tw-font-semibold tw-text-sm">Note<textarea className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm tw-resize-y focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={fpNotes} onChange={e => setFpNotes(e.target.value)} rows={2}/></label>
               </div>
               <div className="tw-flex tw-gap-2.5 tw-mt-6 tw-justify-end">

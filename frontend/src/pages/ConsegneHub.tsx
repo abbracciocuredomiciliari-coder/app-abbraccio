@@ -147,6 +147,10 @@ export default function ConsegneHub() {
       case 'legacy':
         navigate('/gestione');
         break;
+      case 'link':
+        // scorciatoia esterna (es. Archivio preventivi, anche filtrato per paziente)
+        if (a.itemKey) navigate(a.itemKey);
+        break;
       case 'back-exit':
         // Stack hub vuoto: torna alla pagina precedente (anagrafica, ecc.)
         if (window.history.length > 1) navigate(-1); else navigate('/consegne');

@@ -1,8 +1,9 @@
-﻿import { FormEvent, useEffect, useState } from 'react';
+﻿import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api/api';
 import { useAuth } from '../context/AuthContext';
 import { useModalita } from '../context/ModalitaContext';
+import RicercaSelect from '../components/RicercaSelect';
 import EsamiStrumentali from './EsamiStrumentali';
 import {
   Calendar,
@@ -36,7 +37,7 @@ interface PatientOption {
   _id: string;
   firstName: string;
   lastName: string;
-  tipoGestione?: 'privato' | 'convenzione';
+  tipoGestione?: 'privato' | 'convenzione' | 'consulenza';
 }
 
 interface StaffMember {
@@ -397,6 +398,17 @@ function WorkPlan() {
 
   const selectedPatient = patients.find(p => p._id === patient);
   const isSiat = selectedPatient?.tipoGestione === 'convenzione';
+  const opzioniPazienti = useMemo(() => patients.map(p => ({
+    value: p._id,
+    label: `${p.firstName} ${p.lastName}${(p as any).inAccettazione ? ' (accettazione)' : ''}`,
+    sub: p.tipoGestione === 'convenzione' ? 'SIAT' : p.tipoGestione === 'consulenza' ? 'Intermediazione' : undefined,
+  })), [patients]);
+  const opzioniStaff = useMemo(() => staffMembers.map(s => ({
+    value: s._id,
+    label: `${s.firstName} ${s.lastName}`,
+    sub: s.role,
+  })), [staffMembers]);
+
 
   // Giorni settimana: array di {giorno, attivo, accessiAlGiorno, minutiPerAccesso}
   const [giorniForm, setGiorniForm] = useState([
@@ -408,6 +420,28 @@ function WorkPlan() {
     { giorno: 6, label: 'Sab', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60 },
     { giorno: 0, label: 'Dom', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60 },
   ]);
+
+  // Accessi e ore totali del piano nel periodo (data → dataFine, o una settimana)
+  const periodoPiano = useMemo(() => {
+    const attivi = giorniForm.filter(g => g.attivo);
+    if (!date || attivi.length === 0) return { accessi: 0, ore: 0 };
+    const start = new Date(`${date}T00:00:00`);
+    const end = dataFine ? new Date(`${dataFine}T00:00:00`) : new Date(start.getTime() + 6 * 86400000);
+    if (end < start) return { accessi: 0, ore: 0 };
+    let accessi = 0, minuti = 0;
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      attivi.forEach(g => {
+        if (d.getDay() === g.giorno) {
+          accessi += g.accessiAlGiorno;
+          minuti += g.accessiAlGiorno * g.minutiPerAccesso;
+        }
+      });
+    }
+    return { accessi, ore: Math.round(minuti / 60 * 100) / 100 };
+  }, [giorniForm, date, dataFine]);
+  const accessiTotaliPiano = periodoPiano.accessi || 1;
+  const oreTotaliPiano = periodoPiano.accessi > 0 ? periodoPiano.ore : 1;
+  const compensoTotalePiano = tipoCompenso === 'orario' ? oreTotaliPiano * tariffa : tipoCompenso === 'fisso' ? accessiTotaliPiano * tariffa : 0;
 
   useEffect(() => {
     loadData();
@@ -1024,12 +1058,24 @@ function WorkPlan() {
           <form onSubmit={handleSubmit} className="user-form" noValidate>
             <label>
               Paziente *
-              <select value={patient} onChange={(e) => setPatient(e.target.value)} required>
-                <option value="">Seleziona un paziente</option>
-                {patients.map((item) => (
-                  <option key={item._id} value={item._id}>{item.firstName} {item.lastName}{(item as any).inAccettazione ? ' (accettazione)' : ''}</option>
-                ))}
-              </select>
+              <RicercaSelect
+                opzioni={opzioniPazienti}
+                value={patient}
+                onChange={setPatient}
+                placeholder="Scrivi il nome del paziente…"
+                className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-300 tw-text-sm tw-bg-white focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-sky-500/20 focus:tw-border-sky-500"
+              />
+            </label>
+
+            <label>
+              Operatore / professionista (opzionale)
+              <RicercaSelect
+                opzioni={opzioniStaff}
+                value={staff}
+                onChange={setStaff}
+                placeholder="Scrivi il nome dell'operatore…"
+                className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-300 tw-text-sm tw-bg-white focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-sky-500/20 focus:tw-border-sky-500"
+              />
             </label>
 
             {/* Nuovo paziente inline (modalità accettazione) */}
@@ -1371,19 +1417,26 @@ function WorkPlan() {
                   <input type="number" min="0" step="0.5" value={tariffa} onChange={(e) => setTariffa(parseFloat(e.target.value) || 0)} placeholder="0.00" />
                 </label>
               )}
-              {!isSiat ? (
-                <>
-                  <label style={{ marginTop: '8px' }}>
-                    💰 Costo prestazione al paziente (€) — ricavo admin
-                    <input type="number" min="0" step="0.5" value={costoPrestazione} onChange={(e) => setCostoPrestazione(parseFloat(e.target.value) || 0)} placeholder="0.00" />
-                  </label>
-                  {costoPrestazione > 0 && tipoCompenso !== 'nessuno' && tariffa > 0 && (
-                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '6px', padding: '8px 12px', fontSize: '0.82rem', color: '#166534' }}>
-                      📊 Utile stimato: <strong>€{(costoPrestazione - tariffa).toFixed(2)}</strong>
-                      <span style={{ color: '#888', marginLeft: '8px' }}>(costo {costoPrestazione}€ − compenso {tariffa}€)</span>
-                    </div>
+              {tipoCompenso !== 'nessuno' && tariffa > 0 && (
+                <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '6px', padding: '8px 12px', fontSize: '0.82rem', color: '#166534' }}>
+                  <div>👤 Totale a operatore: <strong>€{compensoTotalePiano.toFixed(2)}</strong>
+                    <span style={{ color: '#888', marginLeft: '8px' }}>({tipoCompenso === 'orario' ? `${oreTotaliPiano}h nel periodo × €${tariffa.toFixed(2)}/h` : `${accessiTotaliPiano} accessi × €${tariffa.toFixed(2)}`})</span>
+                  </div>
+                  {!isSiat && costoPrestazione > 0 && (
+                    <>
+                      <div>💰 Totale costo al paziente: <strong>€{costoPrestazione.toFixed(2)}</strong></div>
+                      <div style={{ color: (costoPrestazione - compensoTotalePiano) >= 0 ? '#166534' : '#dc2626' }}>
+                        📊 Utile stimato: <strong>€{(costoPrestazione - compensoTotalePiano).toFixed(2)}</strong>
+                      </div>
+                    </>
                   )}
-                </>
+                </div>
+              )}
+              {!isSiat ? (
+                <label style={{ marginTop: '8px' }}>
+                  💰 Costo prestazione al paziente (€) — ricavo admin
+                  <input type="number" min="0" step="0.5" value={costoPrestazione} onChange={(e) => setCostoPrestazione(parseFloat(e.target.value) || 0)} placeholder="0.00" />
+                </label>
               ) : (
                 <div style={{ marginTop: '10px', background: 'var(--brand-50)', border: '1px solid #bae6fd', borderRadius: '6px', padding: '8px 12px', fontSize: '0.82rem', color: 'var(--brand-700)' }}>
                   🏥 Piano SIAT — il costo al paziente segue le tariffe regionali Lazio; non viene gestito qui.
