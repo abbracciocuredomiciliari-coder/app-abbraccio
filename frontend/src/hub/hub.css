@@ -59,3 +59,40 @@
 @media(max-width:640px){.hub-frame{border-radius:0;border:0;padding:20px 16px 40px}.hub-top{align-items:flex-start;margin-bottom:17px}.hub-brand{font-size:14px;padding:5px 12px}.hub-title{font-size:28px;gap:9px}.hub-title .hub-icon{width:29px;height:29px}.hub-subtitle{font-size:16px;margin-bottom:22px}.hub-sector{padding:19px 16px;gap:12px;grid-template-columns:26px minmax(0,1fr) auto;min-height:112px;border-radius:20px}.hub-sector .hub-icon{width:26px;height:26px}.hub-sector strong{font-size:19px}.hub-sector small{font-size:15px}.hub-states{gap:13px}.hub-state{padding:20px 17px;min-height:132px;border-radius:21px}.hub-state-label{font-size:20px}.hub-state .hub-icon{width:27px;height:27px}.hub-section-title{font-size:23px}.hub-shortcuts{gap:12px}.hub-shortcut{padding:17px 14px;font-size:16px;align-items:flex-start;min-height:100px;border-radius:18px}.hub-shortcut .hub-icon{width:25px;height:25px}.hub-detail-grid{grid-template-columns:1fr}.hub-list-actions .hub-button{flex:1 1 100%}.hub-record{padding:17px}.hub-record h3{font-size:19px}.hub-toolbar{align-items:stretch}.hub-field{flex-basis:100%}.hub-count{font-size:12px;padding:2px 7px}.hub-sector-end{gap:6px}}
 @media(max-width:350px){.hub-states{gap:10px}.hub-state{padding:17px 13px}.hub-state-label{font-size:18px}.hub-sector{grid-template-columns:24px minmax(0,1fr);gap:10px}.hub-sector-end{grid-column:2;flex-direction:row;justify-content:flex-end}.hub-top .hub-brand{font-size:12px}.hub-title{font-size:25px}}
 @media(prefers-reduced-motion:reduce){.hub-sector,.hub-state{transition:none}}
+/* ─── Mobile polish: schermate strette — testo sempre dentro le card ─── */
+@media(max-width:640px){
+.hub-frame{padding:16px 12px 48px}
+.hub-top{margin-bottom:12px;gap:10px}
+.hub-title{font-size:23px;gap:8px}
+.hub-subtitle{font-size:14.5px;margin-bottom:16px}
+.hub-sectors{gap:12px}
+.hub-sector{min-height:0;padding:14px 13px;gap:10px;border-radius:16px;grid-template-columns:24px minmax(0,1fr) auto}
+.hub-sector strong{font-size:16.5px;line-height:1.3}
+.hub-sector small{font-size:13.5px;margin-top:3px}
+.hub-sector .hub-icon{width:24px;height:24px}
+.hub-states{gap:10px}
+.hub-state{min-height:0;padding:14px 13px;gap:10px;border-radius:16px}
+.hub-state-label{font-size:16px}
+.hub-shortcuts{gap:10px}
+.hub-shortcut{min-height:0;padding:13px 12px;font-size:14.5px;gap:9px;border-radius:14px;align-items:center}
+.hub-shortcut .hub-icon{width:22px;height:22px}
+.hub-section-title{font-size:19px;margin-bottom:14px}
+.hub-record{padding:14px 13px;border-radius:14px}
+.hub-record h3{font-size:16.5px}
+.hub-meta{font-size:13.5px}
+.hub-button{min-height:44px;font-size:14px}
+.hub-kv{padding:12px}
+.hub-kv dd{font-size:15px}
+.hub-divider{margin:20px 0}
+.hub-crumb{font-size:13px}
+.hub-back{min-height:42px}
+}
+@media(max-width:380px){
+.hub-shortcuts{grid-template-columns:1fr}
+.hub-sector{grid-template-columns:22px minmax(0,1fr) auto;padding:12px 11px}
+.hub-sector strong{font-size:15.5px}
+.hub-sector small{font-size:12.5px}
+.hub-title{font-size:20px}
+.hub-state{padding:12px 11px}
+.hub-state-label{font-size:14.5px}
+}

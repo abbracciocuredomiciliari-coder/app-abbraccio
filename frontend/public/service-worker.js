@@ -1,4 +1,4 @@
-const CACHE_NAME = 'abbraccio-v7';
+const CACHE_NAME = 'abbraccio-v8';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
