@@ -176,7 +176,7 @@ export default function CalcolatorePreventivoListino({ onConferma, onChiudi, lab
     onConferma({ prestazioni, subtotale: prev.subtotale, sconto: scontoAttivo ? prev.sconto : 0, scontoApplicato: scontoAttivo, totale: totaleFinale });
   }
 
-  const input: React.CSSProperties = { width: '100%', padding: '11px 12px', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '0.95rem', boxSizing: 'border-box', fontFamily: 'inherit' };
+  const input: React.CSSProperties = { width: '100%', minWidth: 0, maxWidth: '100%', padding: '11px 12px', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '0.95rem', boxSizing: 'border-box', fontFamily: 'inherit' };
   const label: React.CSSProperties = { display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#475569', marginBottom: '5px' };
   // Menu a tendina categoria: evidenziato e leggibile
   const selectCat: React.CSSProperties = { ...input, padding: '14px 16px', fontSize: '1.05rem', fontWeight: 800, color: 'var(--brand-800)', background: 'linear-gradient(180deg,var(--brand-100),var(--brand-50))', border: '2px solid var(--brand-500)', borderRadius: '12px', boxShadow: '0 3px 10px rgba(28,113,100,.18)', cursor: 'pointer' };
@@ -186,6 +186,11 @@ export default function CalcolatorePreventivoListino({ onConferma, onChiudi, lab
   return (
     <div className="calc-prev" style={{ fontFamily: "'Segoe UI',system-ui,sans-serif" }}>
       <style>{`
+        /* Niente sbordi orizzontali: select e tabelle non devono imporre
+           una larghezza minima maggiore dello schermo (opzioni listino lunghe) */
+        .calc-prev, .calc-prev * { min-width: 0; }
+        .calc-prev select, .calc-prev input, .calc-prev textarea { max-width: 100%; }
+        .calc-prev .cv-table { display: block; max-width: 100%; overflow-x: auto; }
         /* Smartphone/tablet: i moduli si impilano uno sotto l'altro e
            testo, campi e controlli diventano abbastanza grandi da lavorare */
         @media (max-width: 720px) {

@@ -250,7 +250,7 @@ export default function LandingPreventivo() {
     return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(corpo)}`;
   };
 
-  const input: React.CSSProperties = { width: '100%', padding: '11px 12px', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '0.95rem', boxSizing: 'border-box', fontFamily: 'inherit' };
+  const input: React.CSSProperties = { width: '100%', minWidth: 0, maxWidth: '100%', padding: '11px 12px', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '0.95rem', boxSizing: 'border-box', fontFamily: 'inherit' };
   const label: React.CSSProperties = { display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#475569', marginBottom: '5px' };
   // Menu a tendina categoria: evidenziato e leggibile
   const selectCat: React.CSSProperties = { ...input, padding: '14px 16px', fontSize: '1.05rem', fontWeight: 800, color: 'var(--brand-800)', background: 'linear-gradient(180deg,var(--brand-100),var(--brand-50))', border: '2px solid var(--brand-500)', borderRadius: '12px', boxShadow: '0 3px 10px rgba(28,113,100,.18)', cursor: 'pointer' };
@@ -282,8 +282,8 @@ export default function LandingPreventivo() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'linear-gradient(160deg,var(--brand-50),#ffffff 55%)', fontFamily: "'Segoe UI',system-ui,sans-serif" }}>
-      <style>{`@media (max-width: 640px) { .landing-hide-mobile { display: none; } .prev-sticky { position: static !important; } .prev-grid { grid-template-columns: 1fr !important; } .prev-btn-2col { grid-template-columns: 1fr !important; } .prev-card-pad { padding: 14px 14px 16px !important; } .prev-hero { padding: 12px 14px !important; } .prev-list { max-height: none !important; overflow-y: visible !important; } .prev-table { font-size: 0.78rem !important; } .prev-table td { padding: 4px 3px !important; word-break: break-word; } }`}</style>
+    <div className="landing-prev" style={{ minHeight: '100vh', background: 'linear-gradient(160deg,var(--brand-50),#ffffff 55%)', fontFamily: "'Segoe UI',system-ui,sans-serif" }}>
+      <style>{`.landing-prev, .landing-prev * { min-width: 0; } .landing-prev select, .landing-prev input, .landing-prev textarea { max-width: 100%; } @media (max-width: 640px) { .landing-hide-mobile { display: none; } .prev-sticky { position: static !important; } .prev-grid { grid-template-columns: 1fr !important; } .prev-btn-2col { grid-template-columns: 1fr !important; } .prev-card-pad { padding: 14px 14px 16px !important; } .prev-hero { padding: 12px 14px !important; } .prev-list { max-height: none !important; overflow-y: visible !important; } .prev-table { font-size: 0.78rem !important; } .prev-table td { padding: 4px 3px !important; word-break: break-word; } }`}</style>
       {/* Header — solo brand Abbraccio */}
       <header style={{ background: '#fff', borderBottom: '1px solid var(--brand-100)', padding: '12px 20px', position: 'sticky', top: 0, zIndex: 10 }}>
         <div style={{ maxWidth: '1080px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '12px' }}>
