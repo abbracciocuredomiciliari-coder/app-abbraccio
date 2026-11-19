@@ -38,6 +38,7 @@ const Protocolli = lazy(() => import('./pages/Protocolli'));
 const Procedure = lazy(() => import('./pages/Procedure'));
 const Strumenti = lazy(() => import('./pages/Strumenti'));
 const WorkPlanAccessPage = lazy(() => import('./pages/WorkPlanAccessPage'));
+const AccessiDiretti = lazy(() => import('./pages/AccessiDiretti'));
 const StoricoCliniche = lazy(() => import('./pages/StoricoCliniche'));
 const ArchivioCartelle = lazy(() => import('./pages/ArchivioCartelle'));
 const CheckList = lazy(() => import('./pages/CheckList'));
@@ -167,7 +168,8 @@ function AppShell() {
   const isFirma = location.pathname.startsWith('/firma-');
   // Landing pubbliche e link esterni del sito: pagina dedicata senza menu/login
   const isLanding = ['/badante', '/preventivo', '/register', '/richiesta-servizio', '/richiesta-assistenza', '/scrivi-consegna', '/iscriviti-intermediazione', '/area-famiglia', '/colloquio'].includes(location.pathname)
-    || location.pathname.startsWith('/completa-candidatura');
+    || location.pathname.startsWith('/completa-candidatura')
+    || location.pathname.startsWith('/accessi-diretti');
   const operatore = user && !isPrivilegiato(user.role);
 
   // Chiudi il menu mobile a ogni cambio pagina
@@ -788,6 +790,7 @@ function AppShell() {
           <Route path="/scrivi-consegna" element={<ConsegnaEsterna />} />
           <Route path="/iscriviti-intermediazione" element={<IscrizioneIntermediazione />} />
           <Route path="/completa-candidatura/:token" element={<CompletaCandidatura />} />
+          <Route path="/accessi-diretti/:token" element={<AccessiDiretti />} />
           <Route path="/colloquio" element={<ColloquioPubblico />} />
           <Route path="/area-famiglia" element={<AreaFamiglia />} />
           <Route path="/badante" element={<LandingBadante />} />

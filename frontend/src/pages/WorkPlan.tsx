@@ -29,6 +29,9 @@ import {
   FileText,
   UserPlus,
   Undo2,
+  KeyRound,
+  Mail,
+  Ban,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Alert } from '../components/ui/Alert';
@@ -72,6 +75,7 @@ interface WorkPlanItem {
   status: 'pending' | 'completed' | 'cancelled';
   inAccettazione?: boolean;
   statoAccettazione?: 'in_attesa' | 'accettato' | 'rifiutato';
+  linkAccessiJti?: string;
   createdAt: string;
   giorniSettimana?: GiornoSettimana[];
   tipoCompenso?: 'orario' | 'fisso' | 'nessuno';
@@ -345,6 +349,12 @@ function WorkPlan() {
   const [exportAData, setExportAData] = useState('');
   const [exportDataModal, setExportDataModal] = useState<any>(null);
   const [loadingExportModal, setLoadingExportModal] = useState(false);
+
+  // Link diretto operatore (registrazione accessi senza login)
+  const [linkModal, setLinkModal] = useState<WorkPlanItem | null>(null);
+  const [linkInfo, setLinkInfo] = useState<{ attivo: boolean; url: string | null; creatoIl?: string | null; staff?: any } | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   // Form compenso
   const [editCompenso, setEditCompenso] = useState(false);
@@ -788,6 +798,69 @@ function WorkPlan() {
     }
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  // Link diretto operatore: stato, genera/invia, revoca
+  const caricaLinkInfo = async (id: string) => {
+    const res = await api.get(`/workplan/${id}/link-accessi`);
+    setLinkInfo(res.data);
+  };
+
+  const apriLinkModal = async (item: WorkPlanItem) => {
+    setLinkModal(item);
+    setLinkInfo(null);
+    setLinkCopied(false);
+    try {
+      await caricaLinkInfo(item._id);
+    } catch {
+      setError('Errore nel caricamento del link accessi');
+    }
+  };
+
+  const generaLink = async (inviaEmail: boolean) => {
+    if (!linkModal) return;
+    setLinkBusy(true);
+    try {
+      const res = await api.post(`/workplan/${linkModal._id}/link-accessi`, { inviaEmail });
+      await caricaLinkInfo(linkModal._id);
+      setSuccess(inviaEmail
+        ? (res.data?.emailInviata ? `Link inviato via email a ${res.data.operatoreEmail}` : 'Link generato (email non inviata: operatore senza email)')
+        : 'Link generato — copialo e invialo all\'operatore');
+    } catch (e: any) {
+      setError(e?.response?.data?.message || 'Errore generazione link');
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const revocaLink = async () => {
+    if (!linkModal || !confirm('Revocare il link di accesso? I link già inviati smetteranno di funzionare.')) return;
+    setLinkBusy(true);
+    try {
+      await api.delete(`/workplan/${linkModal._id}/link-accessi`);
+      await caricaLinkInfo(linkModal._id);
+      setSuccess('Link revocato');
+    } catch (e: any) {
+      setError(e?.response?.data?.message || 'Errore revoca link');
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const copiaLinkDiretto = async () => {
+    if (!linkInfo?.url) return;
+    try {
+      await navigator.clipboard.writeText(linkInfo.url);
+    } catch {
+      const el = document.createElement('input');
+      el.value = linkInfo.url;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
   };
 
   // Apri modal storico accessi
@@ -1598,6 +1671,12 @@ function WorkPlan() {
                             <Copy size={16} />
                             <span>{copiedId === item._id ? 'Copiato!' : 'Copia'}</span>
                           </button>
+                          {(user?.role === 'admin' || user?.role === 'coordinator') && (
+                            <button type="button" onClick={() => apriLinkModal(item)} style={{ background: item.linkAccessiJti ? '#0891b2' : '#0369a1', padding: '8px 12px', fontSize: '0.8rem', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }} title="Link diretto operatore: registrazione accessi/diario senza login">
+                              <KeyRound size={16} />
+                              <span>Link accessi{item.linkAccessiJti ? ' ✓' : ''}</span>
+                            </button>
+                          )}
                           {item.status === 'pending' && (
                             <button type="button" onClick={() => completeWorkplan(item._id)} style={{ background: 'var(--success)', padding: '8px 12px', fontSize: '0.8rem', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }} title="Termina incarico - Segna come completato">
                               <CheckCircle size={16} />
@@ -1632,6 +1711,65 @@ function WorkPlan() {
       </div>
 
       {/* ===== MODAL STORICO ACCESSI + COMPENSO ===== */}
+      {linkModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setLinkModal(null)}>
+          <div style={{ background: '#fff', borderRadius: 14, padding: 24, maxWidth: 560, width: '100%', boxShadow: '0 10px 40px rgba(0,0,0,0.2)' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <KeyRound size={20} color="#0369a1" />
+                Link diretto operatore
+              </h3>
+              <button type="button" onClick={() => setLinkModal(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}><X size={20} /></button>
+            </div>
+            <p style={{ fontSize: '0.85rem', color: '#4b5563', margin: '0 0 14px', lineHeight: 1.5 }}>
+              Link personale per <strong>{linkModal.patient?.firstName} {linkModal.patient?.lastName}</strong>:
+              l'operatore apre il link e registra accessi, diario clinico, allegati e consensi <strong>senza login</strong>, esattamente come la pagina accessi degli incarichi SIAT. Il link vale solo per questo piano.
+            </p>
+            {!linkInfo ? (
+              <p style={{ color: '#6b7280', fontSize: '0.9rem' }}>Caricamento…</p>
+            ) : (
+              <>
+                <div style={{ background: linkInfo.attivo ? '#ecfeff' : '#f9fafb', border: `1px solid ${linkInfo.attivo ? '#67e8f9' : '#e5e7eb'}`, borderRadius: 10, padding: 12, marginBottom: 14 }}>
+                  {linkInfo.attivo ? (
+                    <>
+                      <div style={{ fontSize: '0.8rem', color: '#155e75', marginBottom: 6 }}>
+                        ✓ Link attivo{linkInfo.creatoIl ? ` — generato il ${new Date(linkInfo.creatoIl).toLocaleString('it-IT')}` : ''}
+                        {(linkInfo as any).operatore ? ` · operatore: ${(linkInfo as any).operatore}` : ''}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <input readOnly value={linkInfo.url || ''} style={{ flex: 1, fontSize: '0.72rem', padding: '8px 10px', border: '1px solid #a5f3fc', borderRadius: 8, background: '#fff', color: '#155e75' }} onFocus={e => e.target.select()} />
+                        <button type="button" onClick={copiaLinkDiretto} style={{ background: linkCopied ? '#10b981' : '#0891b2', color: '#fff', border: 'none', borderRadius: 8, padding: '8px 14px', fontSize: '0.8rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                          {linkCopied ? '✓ Copiato' : 'Copia'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: '0.85rem', color: '#6b7280' }}>Nessun link attivo per questo piano.</div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" disabled={linkBusy} onClick={() => generaLink(false)} style={{ background: '#0369a1', color: '#fff', border: 'none', borderRadius: 8, padding: '9px 14px', fontSize: '0.82rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <KeyRound size={15} /> {linkInfo.attivo ? 'Rigenera link' : 'Genera link'}
+                  </button>
+                  <button type="button" disabled={linkBusy} onClick={() => generaLink(true)} style={{ background: '#059669', color: '#fff', border: 'none', borderRadius: 8, padding: '9px 14px', fontSize: '0.82rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Mail size={15} /> {linkInfo.attivo ? 'Rigenera e invia' : 'Genera e invia'} via email
+                  </button>
+                  {linkInfo.attivo && (
+                    <button type="button" disabled={linkBusy} onClick={revocaLink} style={{ background: '#dc2626', color: '#fff', border: 'none', borderRadius: 8, padding: '9px 14px', fontSize: '0.82rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Ban size={15} /> Revoca
+                    </button>
+                  )}
+                </div>
+                {linkInfo.attivo && (
+                  <p style={{ fontSize: '0.72rem', color: '#9ca3af', margin: '12px 0 0' }}>
+                    Rigenerare o revocare invalida subito tutti i link precedenti.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
       {showAccessiModal && selectedWorkPlan && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
           <div style={{ backgroundColor: '#fff', padding: '24px', borderRadius: '12px', maxWidth: '760px', width: '95%', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>

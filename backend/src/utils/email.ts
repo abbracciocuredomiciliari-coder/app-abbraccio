@@ -256,6 +256,32 @@ export async function inviaEmailNuovoPianoDiLavoro(
   );
 }
 
+// ─── Link diretto registrazione accessi — gestione privata ───────────────────
+export async function inviaEmailLinkAccessi(
+  emailOperatore: string,
+  nomeOperatore: string,
+  nomePaziente: string,
+  task: string,
+  linkAccessi: string
+) {
+  console.log(`📧 Tentativo invio link accessi a: ${emailOperatore}`);
+
+  await invia(
+    emailOperatore,
+    '📋 Link registrazione accessi — Abbraccio Cure Domiciliari',
+    `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:8px;">
+      <h2 style="color:#1e4d8c;margin-top:0;">📋 Link registrazione accessi</h2>
+      <p>Caro/a <strong>${nomeOperatore}</strong>,</p>
+      <p>Con questo link puoi registrare entrata/uscita, diario assistenziale, parametri e firme per il tuo incarico presso <strong>${nomePaziente}</strong> (${task}).</p>
+      <div style="text-align:center;margin:24px 0;">
+        <a href="${linkAccessi}" style="display:inline-block;background:#1e4d8c;color:#fff;padding:14px 32px;border-radius:6px;text-decoration:none;font-weight:bold;">Apri registrazione accessi →</a>
+      </div>
+      <p style="font-size:13px;color:#666;">Il link è personale: non serve login. Conservalo — se smette di funzionare chiedi alla segreteria un nuovo link.</p>
+      <p style="margin-top:24px;font-size:12px;color:#888;">Abbraccio Cure Domiciliari</p>
+    </div>`
+  );
+}
+
 // ─── Reset password — link sicuro via email ───────────────────────────────────
 export async function inviaEmailResetPassword(
   emailDestinatario: string,

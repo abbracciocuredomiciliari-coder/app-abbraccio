@@ -3,6 +3,7 @@ import ObiettivoWorkPlan from '../models/ObiettivoWorkPlan';
 import WorkPlan from '../models/WorkPlan';
 import { authenticateToken } from '../middleware/auth';
 import { authorizeRole } from '../middleware/roles';
+import { verificaLinkPiano } from '../utils/linkAccesso';
 
 const router = Router();
 
@@ -10,6 +11,8 @@ const router = Router();
 router.get('/:workPlanId', authenticateToken, async (req: Request, res: Response) => {
   try {
     const { workPlanId } = req.params;
+    const errLink = await verificaLinkPiano(req, workPlanId);
+    if (errLink) return res.status(403).json({ message: errLink });
     const obiettivi = await ObiettivoWorkPlan.find({ workPlan: workPlanId })
       .sort({ dataInizio: -1 });
     return res.json(obiettivi);
@@ -67,6 +70,9 @@ router.post('/valuta/:obiettivoId', authenticateToken, async (req: Request, res:
     if (!obiettivo) {
       return res.status(404).json({ message: 'Obiettivo non trovato' });
     }
+
+    const errLink = await verificaLinkPiano(req, obiettivo.workPlan);
+    if (errLink) return res.status(403).json({ message: errLink });
 
     // Aggiungi valutazione allo storico
     obiettivo.valutazioni.push({

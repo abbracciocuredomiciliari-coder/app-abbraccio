@@ -6,7 +6,9 @@ import Staff from '../models/Staff';
 import User from '../models/User';
 import { authenticateToken } from '../middleware/auth';
 import { authorizeRole } from '../middleware/roles';
-import { inviaEmailNuovoPianoDiLavoro } from '../utils/email';
+import { auditLog } from '../middleware/audit';
+import { inviaEmailNuovoPianoDiLavoro, inviaEmailLinkAccessi } from '../utils/email';
+import { generaLinkAccessi, urlLinkAccessi } from '../utils/linkAccesso';
 import { getStaffByUser } from '../utils/staffHelper';
 
 const router = Router();
@@ -702,6 +704,71 @@ router.patch('/:id/compenso', authenticateToken, authorizeRole('admin', 'coordin
     return res.json(workplan);
   } catch (error: any) {
     return res.status(500).json({ message: 'Errore nell\'aggiornamento del compenso', error: error?.message });
+  }
+});
+
+// ─── Link diretto registrazione accessi (gestione privata) ─────────────────────
+// GET /api/workplan/:id/link-accessi — stato del link per questo piano
+router.get('/:id/link-accessi', authenticateToken, authorizeRole('admin', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const wp = await WorkPlan.findById(req.params.id)
+      .populate('staff', 'firstName lastName email')
+      .populate('patient', 'firstName lastName');
+    if (!wp) return res.status(404).json({ message: 'Incarico non trovato' });
+    const staff = wp.staff as any;
+    const patient = wp.patient as any;
+    return res.json({
+      attivo: !!wp.linkAccessiJti,
+      url: wp.linkAccessiJti ? urlLinkAccessi(wp) : null,
+      creatoIl: wp.linkAccessiCreatoIl || null,
+      operatore: staff ? `${staff.firstName} ${staff.lastName}` : null,
+      operatoreEmail: staff?.email || null,
+      paziente: patient ? `${patient.firstName} ${patient.lastName}` : null,
+    });
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore recupero link accessi', error: error?.message });
+  }
+});
+
+// POST /api/workplan/:id/link-accessi { inviaEmail?: boolean } — genera/rigenera il link
+router.post('/:id/link-accessi', authenticateToken, authorizeRole('admin', 'coordinator'), auditLog('workplan', 'UPDATE', req => req.params.id), async (req: Request, res: Response) => {
+  try {
+    const { url, wp, staff } = await generaLinkAccessi(req.params.id);
+    let emailInviata = false;
+    const staffDoc = staff as any;
+    const patientDoc = wp.patient as any;
+    if (req.body?.inviaEmail && staffDoc?.email) {
+      try {
+        await inviaEmailLinkAccessi(
+          staffDoc.email,
+          `${staffDoc.firstName} ${staffDoc.lastName}`,
+          `${patientDoc?.firstName || ''} ${patientDoc?.lastName || ''}`.trim(),
+          wp.task,
+          url
+        );
+        emailInviata = true;
+      } catch (e) {
+        console.warn('⚠️ Errore invio email link accessi:', e);
+      }
+    }
+    return res.json({ url, emailInviata, operatoreEmail: staffDoc?.email || null });
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore generazione link accessi', error: error?.message });
+  }
+});
+
+// DELETE /api/workplan/:id/link-accessi — revoca il link (i vecchi smettono di funzionare)
+router.delete('/:id/link-accessi', authenticateToken, authorizeRole('admin', 'coordinator'), auditLog('workplan', 'UPDATE', req => req.params.id), async (req: Request, res: Response) => {
+  try {
+    const wp = await WorkPlan.findById(req.params.id);
+    if (!wp) return res.status(404).json({ message: 'Incarico non trovato' });
+    wp.linkAccessiJti = undefined;
+    wp.linkAccessiUrl = undefined;
+    wp.linkAccessiCreatoIl = undefined;
+    await wp.save();
+    return res.json({ message: 'Link accessi revocato' });
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore revoca link accessi', error: error?.message });
   }
 });
 

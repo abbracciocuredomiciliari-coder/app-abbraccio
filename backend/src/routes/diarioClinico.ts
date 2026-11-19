@@ -6,6 +6,17 @@ import WorkPlan from '../models/WorkPlan';
 import Staff from '../models/Staff';
 import { authenticateToken } from '../middleware/auth';
 import { auditLog } from '../middleware/audit';
+import { verificaLinkPiano, verificaLinkPaziente } from '../utils/linkAccesso';
+
+// Staff dell'operatore: utenti normali per userId, utenti "link accessi" per linkStaffId
+async function staffDellUtente(user: any) {
+  if (user?.linkStaffId && /^[a-f0-9]{24}$/i.test(String(user.linkStaffId))) {
+    return await Staff.findById(user.linkStaffId);
+  }
+  const userId = user?.userId || user?.id;
+  if (!userId || String(userId).startsWith('link:') || !/^[a-f0-9]{24}$/i.test(String(userId))) return null;
+  return await Staff.findOne({ userId: new mongoose.Types.ObjectId(userId) });
+}
 import { addTimestampToDocument } from '../utils/timestamp';
 import { transcribeAudio, extractDiarioData, isVoiceAiAvailable } from '../utils/voiceAi';
 
@@ -15,6 +26,8 @@ const router = Router();
 router.get('/:workPlanId', authenticateToken, auditLog('diario', 'READ', req => req.params.workPlanId), async (req: Request, res: Response) => {
   try {
     const { workPlanId } = req.params;
+    const errLink = await verificaLinkPiano(req, workPlanId);
+    if (errLink) return res.status(403).json({ message: errLink });
     const entries = await DiarioClinico.find({ workPlan: workPlanId })
       .sort({ dataRegistrazione: -1 });
     return res.json(entries);
@@ -27,6 +40,8 @@ router.get('/:workPlanId', authenticateToken, auditLog('diario', 'READ', req => 
 router.get('/paziente/:patientId', authenticateToken, auditLog('diario-paziente', 'READ', req => req.params.patientId), async (req: Request, res: Response) => {
   try {
     const { patientId } = req.params;
+    const errLink = await verificaLinkPaziente(req, patientId);
+    if (errLink) return res.status(403).json({ message: errLink });
     const entries = await DiarioClinico.find({ patient: patientId })
       .populate('workPlan', 'task date type category status')
       .sort({ dataRegistrazione: -1 });
@@ -47,13 +62,15 @@ router.post('/:workPlanId', authenticateToken, auditLog('diario', 'CREATE', req 
       return res.status(400).json({ message: 'Il testo del diario è obbligatorio' });
     }
 
+    const errLink = await verificaLinkPiano(req, workPlanId);
+    if (errLink) return res.status(403).json({ message: errLink });
+
     const workPlan = await WorkPlan.findById(workPlanId);
     if (!workPlan) {
       return res.status(404).json({ message: 'Piano di lavoro non trovato' });
     }
 
-    const userId = user.userId || user.id;
-    const staffMember = await Staff.findOne({ userId: new mongoose.Types.ObjectId(userId) });
+    const staffMember = await staffDellUtente(user);
 
     if (!staffMember) {
       return res.status(403).json({ message: 'Operatore non collegato a uno staff: impossibile salvare la voce di diario' });
@@ -109,14 +126,15 @@ router.post(
       }
 
       const { workPlanId } = req.params;
+      const errLink = await verificaLinkPiano(req, workPlanId);
+      if (errLink) return res.status(403).json({ message: errLink });
       const workPlan = await WorkPlan.findById(workPlanId);
       if (!workPlan) {
         return res.status(404).json({ message: 'Piano di lavoro non trovato' });
       }
 
       const user = (req as any).user;
-      const userId = user.userId || user.id;
-      const staffMember = await Staff.findOne({ userId: new mongoose.Types.ObjectId(userId) });
+      const staffMember = await staffDellUtente(user);
 
       if (!staffMember) {
         return res.status(403).json({ message: 'Operatore non collegato a uno staff: impossibile creare voce diario da audio' });
@@ -169,6 +187,9 @@ router.post('/firma/:entryId', authenticateToken, auditLog('diario', 'UPDATE', r
     if (!entry) {
       return res.status(404).json({ message: 'Voce non trovata' });
     }
+
+    const errLink = await verificaLinkPiano(req, entry.workPlan);
+    if (errLink) return res.status(403).json({ message: errLink });
 
     if (entry.firmato) {
       return res.status(400).json({ message: 'Questa voce è già stata firmata e non può essere modificata' });
@@ -236,10 +257,11 @@ router.delete('/entry/:entryId', authenticateToken, auditLog('diario', 'DELETE',
     const user = (req as any).user;
     const entry = await DiarioClinico.findById(entryId);
     if (!entry) return res.status(404).json({ message: 'Voce non trovata' });
+    const errLink = await verificaLinkPiano(req, entry.workPlan);
+    if (errLink) return res.status(403).json({ message: errLink });
     if (entry.firmato) return res.status(400).json({ message: 'La voce firmata e bloccata non può essere eliminata' });
 
-    const userId = user.userId || user.id;
-    const staffMember = userId ? await Staff.findOne({ userId: new mongoose.Types.ObjectId(userId) }) : null;
+    const staffMember = await staffDellUtente(user);
     const autore = !!staffMember && entry.staff.toString() === staffMember._id.toString();
     if (!autore && user.role !== 'admin' && user.role !== 'direttore') {
       return res.status(403).json({ message: 'Puoi eliminare solo le tue voci non firmate' });

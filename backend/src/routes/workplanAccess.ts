@@ -5,6 +5,7 @@ import ConsensoGDPR from '../models/ConsensoGDPR';
 import ConsensoPrestazioneSanitaria from '../models/ConsensoPrestazioneSanitaria';
 import { authenticateToken } from '../middleware/auth';
 import { getStaffByUser } from '../utils/staffHelper';
+import { verificaLinkPiano } from '../utils/linkAccesso';
 
 const router = Router();
 
@@ -52,6 +53,8 @@ function calcolaCompensoAccesso(
 router.get('/:workPlanId', authenticateToken, async (req: Request, res: Response) => {
   try {
     const { workPlanId } = req.params;
+    const errLink = await verificaLinkPiano(req, workPlanId);
+    if (errLink) return res.status(403).json({ message: errLink });
     const accesses = await WorkPlanAccess.find({ workPlan: workPlanId })
       .sort({ oraEntrata: -1 });
     return res.json(accesses);
@@ -71,6 +74,9 @@ router.post('/:workPlanId/entrata', authenticateToken, async (req: Request, res:
       return res.status(401).json({ message: 'Non autenticato' });
     }
 
+    const errLink = await verificaLinkPiano(req, workPlanId);
+    if (errLink) return res.status(403).json({ message: errLink });
+
     // Verifica che il piano di lavoro esista
     const workPlan = await WorkPlan.findById(workPlanId)
       .populate('patient', 'firstName lastName allergie caregiverRiferimento caregiverTelefono diagnosiAmmissione')
@@ -79,7 +85,9 @@ router.post('/:workPlanId/entrata', authenticateToken, async (req: Request, res:
     if (!workPlan) {
       return res.status(404).json({ message: 'Piano di lavoro non trovato' });
     }
-    if (!['admin', 'coordinator', 'direttore'].includes(user.role) && workPlan.statoAccettazione === 'in_attesa') {
+    // Il link accessi generato dall'admin equivale ad autorizzazione diretta:
+    // non serve accettazione dal portale operatore.
+    if (!user.accessoLink && !['admin', 'coordinator', 'direttore'].includes(user.role) && workPlan.statoAccettazione === 'in_attesa') {
       return res.status(403).json({ message: 'Accetta prima l\'incarico dal portale operatore.' });
     }
 
@@ -156,6 +164,9 @@ router.patch('/:accessId/uscita', authenticateToken, async (req: Request, res: R
       return res.status(404).json({ message: 'Accesso non trovato' });
     }
 
+    const errLink = await verificaLinkPiano(req, accesso.workPlan);
+    if (errLink) return res.status(403).json({ message: errLink });
+
     if (accesso.oraUscita) {
       return res.status(400).json({ message: 'L\'uscita è già stata registrata per questo accesso' });
     }
@@ -219,6 +230,11 @@ router.patch('/:accessId/firma-operatore', authenticateToken, async (req: Reques
       return res.status(400).json({ message: 'Firma operatore richiesta' });
     }
 
+    const doc = await WorkPlanAccess.findById(accessId).select('workPlan');
+    if (!doc) return res.status(404).json({ message: 'Accesso non trovato' });
+    const errLink = await verificaLinkPiano(req, doc.workPlan);
+    if (errLink) return res.status(403).json({ message: errLink });
+
     const accesso = await WorkPlanAccess.findByIdAndUpdate(
       accessId,
       { firmaOperatore },
@@ -239,10 +255,12 @@ router.get('/miei-accessi/aperti', authenticateToken, async (req: Request, res: 
     const user = (req as any).user;
     const staffMember = await getStaffByUser(user.userId, user.email);
 
-    const accessiAperti = await WorkPlanAccess.find({
+    const filtro: any = {
       staffId: staffMember?._id || user.userId,
       oraUscita: { $exists: false }
-    }).populate('workPlan');
+    };
+    if (user?.accessoLink) filtro.workPlan = user.accessoLink;
+    const accessiAperti = await WorkPlanAccess.find(filtro).populate('workPlan');
 
     return res.json(accessiAperti);
   } catch (error) {
@@ -255,6 +273,9 @@ router.get('/piano/:workPlanId/info', authenticateToken, async (req: Request, re
   try {
     const { workPlanId } = req.params;
 
+    const errLink = await verificaLinkPiano(req, workPlanId);
+    if (errLink) return res.status(403).json({ message: errLink });
+
     const workPlan = await WorkPlan.findById(workPlanId)
       .populate('patient', 'firstName lastName address allergie caregiverRiferimento caregiverTelefono diagnosiAmmissione comorbilita codiceFiscale _id')
       .populate('staff', 'firstName lastName role');
@@ -264,7 +285,7 @@ router.get('/piano/:workPlanId/info', authenticateToken, async (req: Request, re
     }
 
     const user = (req as any).user;
-    if (!['admin', 'coordinator', 'direttore'].includes(user.role) && workPlan.statoAccettazione === 'in_attesa') {
+    if (!user.accessoLink && !['admin', 'coordinator', 'direttore'].includes(user.role) && workPlan.statoAccettazione === 'in_attesa') {
       return res.status(403).json({ message: 'Accetta prima l\'incarico dal portale operatore.' });
     }
 

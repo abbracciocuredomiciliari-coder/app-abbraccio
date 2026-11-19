@@ -53,6 +53,11 @@ export interface IWorkPlan extends Document {
     medico_specialistiche?: string[];
     oss?: string[];
   };
+  // Link diretto registrazione accessi (gestione privata): l'operatore apre la
+  // pagina diaria/accessi senza login. jti permette revoca rigenerando il link.
+  linkAccessiJti?: string;
+  linkAccessiUrl?: string;
+  linkAccessiCreatoIl?: Date;
 }
 
 const workPlanSchema = new Schema<IWorkPlan>(
@@ -115,6 +120,9 @@ const workPlanSchema = new Schema<IWorkPlan>(
     statoAccettazione: { type: String, enum: ['in_attesa', 'accettato', 'rifiutato'], default: 'in_attesa' },
     dataAccettazione: { type: Date },
     motivoRifiuto: { type: String, trim: true },
+    linkAccessiJti: { type: String },
+    linkAccessiUrl: { type: String },
+    linkAccessiCreatoIl: { type: Date },
   },
   { timestamps: true }
 );

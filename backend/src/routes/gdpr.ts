@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
 import { authorizeRole } from '../middleware/roles';
 import { auditLog } from '../middleware/audit';
+import { verificaLinkPaziente } from '../utils/linkAccesso';
 import ConsensoGDPR from '../models/ConsensoGDPR';
 import ConsensoPrestazioneSanitaria from '../models/ConsensoPrestazioneSanitaria';
 import Patient from '../models/Patient';
@@ -26,6 +27,9 @@ router.post(
       if (!patientId) {
         return res.status(400).json({ message: 'patientId richiesto' });
       }
+
+      const errLink = await verificaLinkPaziente(req, patientId);
+      if (errLink) return res.status(403).json({ message: errLink });
       
       // Verifica che il paziente esista
       const patient = await Patient.findById(patientId);
@@ -84,6 +88,8 @@ router.get(
   async (req: AuthRequest, res: Response) => {
     try {
       const { patientId } = req.params;
+      const errLink = await verificaLinkPaziente(req, patientId);
+      if (errLink) return res.status(403).json({ message: errLink });
       
       const consenso = await ConsensoGDPR.findOne({
         patientId,
@@ -131,6 +137,9 @@ router.post(
       if (!prestazioneSanitaria || !rischiTrattamento) {
         return res.status(400).json({ message: "È necessario accettare la prestazione sanitaria e l'informativa sui rischi" });
       }
+
+      const errLink = await verificaLinkPaziente(req, patientId);
+      if (errLink) return res.status(403).json({ message: errLink });
 
       const patient = await Patient.findById(patientId);
       if (!patient) return res.status(404).json({ message: 'Paziente non trovato' });
@@ -207,6 +216,8 @@ router.get(
   auditLog('consenso_prestazione', 'READ', (req) => req.params.patientId),
   async (req: AuthRequest, res: Response) => {
     try {
+      const errLink = await verificaLinkPaziente(req, req.params.patientId);
+      if (errLink) return res.status(403).json({ message: errLink });
       const consenso = await ConsensoPrestazioneSanitaria.findOne({
         patientId: req.params.patientId,
         revocato: false,

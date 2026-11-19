@@ -8,6 +8,7 @@ import AllegatoCartella from '../models/AllegatoCartella';
 import WorkPlan from '../models/WorkPlan';
 import Staff from '../models/Staff';
 import { authenticateToken } from '../middleware/auth';
+import { verificaLinkPiano } from '../utils/linkAccesso';
 
 const router = Router();
 
@@ -131,6 +132,11 @@ router.get('/file/:allegatoId', async (req: Request, res: Response) => {
       return res.status(404).json({ message: 'Allegato non trovato' });
     }
 
+    // Link accessi: il file deve appartenere al piano del link
+    if (payload.accessoLink && String(allegato.workPlan) !== String(payload.accessoLink)) {
+      return res.status(403).json({ message: 'Questo link non è valido per questo allegato.' });
+    }
+
     // Se l'allegato ha un URL Cloudinary, fai redirect diretto
     if (allegato.urlCloudinary) {
       return res.redirect(allegato.urlCloudinary);
@@ -154,6 +160,8 @@ router.get('/file/:allegatoId', async (req: Request, res: Response) => {
 // GET /api/allegati/:workPlanId — Lista allegati per un piano di lavoro
 router.get('/:workPlanId', authenticateToken, async (req: Request, res: Response) => {
   try {
+    const errLink = await verificaLinkPiano(req, req.params.workPlanId);
+    if (errLink) return res.status(403).json({ message: errLink });
     const allegati = await AllegatoCartella.find({ workPlan: req.params.workPlanId })
       .sort({ dataCaricamento: -1 });
     return res.json(allegati);
@@ -174,6 +182,9 @@ router.post('/:workPlanId', authenticateToken, upload.single('file'), async (req
       return res.status(400).json({ message: 'Nessun file caricato' });
     }
 
+    const errLink = await verificaLinkPiano(req, workPlanId);
+    if (errLink) return res.status(403).json({ message: errLink });
+
     const workPlan = await WorkPlan.findById(workPlanId);
     if (!workPlan) {
       // Se Cloudinary, elimina il file appena caricato
@@ -185,7 +196,9 @@ router.post('/:workPlanId', authenticateToken, upload.single('file'), async (req
       return res.status(404).json({ message: 'Piano di lavoro non trovato' });
     }
 
-    const staffMember = await Staff.findOne({ userId: user.id || user._id });
+    const staffMember = user.linkStaffId
+      ? await Staff.findById(user.linkStaffId)
+      : await Staff.findOne({ userId: user.id || user._id });
 
     // Determina i campi in base allo storage usato
     let nomeFileServer: string;

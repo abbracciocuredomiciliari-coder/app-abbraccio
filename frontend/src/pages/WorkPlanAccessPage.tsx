@@ -89,9 +89,10 @@ const API_BASE = _rawBase.endsWith('/api') ? _rawBase : _rawBase.replace(/\/$/, 
 
 
 
-export default function WorkPlanAccessPage() {
+export default function WorkPlanAccessPage({ workPlanId: propWorkPlanId }: { workPlanId?: string } = {}) {
 
-  const { workPlanId } = useParams<{ workPlanId: string }>();
+  const params = useParams<{ workPlanId: string }>();
+  const workPlanId = propWorkPlanId || params.workPlanId;
 
   const { user } = useAuth();
 
