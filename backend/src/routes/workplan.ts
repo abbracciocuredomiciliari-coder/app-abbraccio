@@ -249,16 +249,19 @@ router.post('/', authenticateToken, authorizeRole('admin', 'coordinator'), async
         }
       } else {
         const populated = await WorkPlan.findById(workplan._id)
-          .populate('patient', 'firstName lastName')
+          .populate('patient', 'firstName lastName tipoGestione')
           .populate('staff', 'firstName lastName email')
           .populate('prestazioni.staff', 'firstName lastName email');
 
         if (populated) {
           const staffDoc = populated.staff as any;
           const patientDoc = populated.patient as any;
+          // Notifica operatore solo per piani SIAT (convenzione);
+          // per gestione privata/intermediazioni nessuna email automatica.
+          const isPianoSiat = patientDoc?.tipoGestione === 'convenzione';
           const emailReale = staffDoc?.email && !String(staffDoc.email).endsWith('@intermediazione.local');
-          if (!emailReale) {
-            emailNotifica = 'no_email';
+          if (!isPianoSiat || !emailReale) {
+            emailNotifica = !isPianoSiat ? 'non_prevista' : 'no_email';
           } else {
             const nomePaziente = `${patientDoc?.firstName || ''} ${patientDoc?.lastName || ''}`.trim();
             const dataInizio = new Date(workplan.date).toLocaleDateString('it-IT');
@@ -333,14 +336,14 @@ router.patch('/:id/accettazione', authenticateToken, authorizeRole('admin', 'coo
       }
     }
 
-    // Notifica email all'operatore come per un nuovo incarico
+    // Notifica email all'operatore come per un nuovo incarico — solo piani SIAT
     try {
       const populated = await WorkPlan.findById(workplan._id)
-        .populate('patient', 'firstName lastName')
+        .populate('patient', 'firstName lastName tipoGestione')
         .populate('staff', 'firstName lastName email');
       const staffDoc = populated?.staff as any;
       const patientDoc = populated?.patient as any;
-      if (staffDoc?.email) {
+      if (patientDoc?.tipoGestione === 'convenzione' && staffDoc?.email) {
         await inviaEmailNuovoPianoDiLavoro(
           staffDoc.email,
           `${staffDoc.firstName} ${staffDoc.lastName}`,
@@ -371,19 +374,19 @@ router.patch('/:id', authenticateToken, authorizeRole('admin', 'coordinator'), a
     const staffPrecedente = originale?.staff?.toString();
 
     const workplan = await WorkPlan.findByIdAndUpdate(id, updates, { new: true, runValidators: true })
-      .populate('patient', 'firstName lastName')
+      .populate('patient', 'firstName lastName tipoGestione')
       .populate('staff', 'firstName lastName role email');
 
     if (!workplan) {
       return res.status(404).json({ message: 'Incarico non trovato' });
     }
 
-    // Invia email se lo staff è stato cambiato/assegna nuovo operatore
+    // Invia email se lo staff è stato cambiato/assegna nuovo operatore — solo piani SIAT
     if (updates.staff && updates.staff !== staffPrecedente) {
       try {
         const staffDoc = (workplan as any).staff;
         const patientDoc = (workplan as any).patient;
-        if (staffDoc?.email) {
+        if (patientDoc?.tipoGestione === 'convenzione' && staffDoc?.email) {
           const nomePaziente = `${patientDoc?.firstName || ''} ${patientDoc?.lastName || ''}`.trim();
           const dataInizio = new Date(workplan.date).toLocaleDateString('it-IT');
           await inviaEmailNuovoPianoDiLavoro(
@@ -744,7 +747,7 @@ router.post('/:id/rifiuta', authenticateToken, async (req: Request, res: Respons
     const user = (req as any).user;
 
     const workplan = await WorkPlan.findById(id)
-      .populate('patient', 'firstName lastName')
+      .populate('patient', 'firstName lastName tipoGestione')
       .populate('staff', 'firstName lastName email role');
     if (!workplan) {
       return res.status(404).json({ message: 'Incarico non trovato' });
@@ -771,7 +774,9 @@ router.post('/:id/rifiuta', authenticateToken, async (req: Request, res: Respons
       workplan.storicoAssegnazioni.push({ staff: candidate._id, stato: 'assegnato', data: new Date() } as any);
       await workplan.save();
       const patient = (workplan as any).patient;
-      await inviaEmailNuovoPianoDiLavoro(candidate.email, `${candidate.firstName} ${candidate.lastName}`, `${patient?.firstName || ''} ${patient?.lastName || ''}`.trim(), new Date(workplan.date).toLocaleDateString('it-IT'), workplan.task, workplan._id.toString());
+      if (patient?.tipoGestione === 'convenzione') {
+        await inviaEmailNuovoPianoDiLavoro(candidate.email, `${candidate.firstName} ${candidate.lastName}`, `${patient?.firstName || ''} ${patient?.lastName || ''}`.trim(), new Date(workplan.date).toLocaleDateString('it-IT'), workplan.task, workplan._id.toString());
+      }
       return res.json({ message: 'Incarico rifiutato e riassegnato automaticamente al prossimo operatore disponibile', workplan, riassegnato: true });
     }
 
