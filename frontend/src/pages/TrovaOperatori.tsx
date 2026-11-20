@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api/api';
 import { Search, MapPin, UserCheck, Calendar, AlertTriangle, X } from 'lucide-react';
+import WhatsAppDisponibilita from '../components/WhatsAppDisponibilita';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TROVA OPERATORI PER ZONA — motore di ricerca unificato per tutte le aree.
@@ -331,6 +332,7 @@ export default function TrovaOperatori() {
                 style={{ background: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '7px 12px', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <Calendar size={13} /> Colloquio
               </button>
+              <WhatsAppDisponibilita phone={op.phone} nome={op.nome} />
             </div>
           </div>
         ))}

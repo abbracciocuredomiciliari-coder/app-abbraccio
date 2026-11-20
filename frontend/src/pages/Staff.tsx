@@ -24,6 +24,7 @@ import {
   UserX,
   Pencil,
 } from 'lucide-react';
+import WhatsAppDisponibilita from '../components/WhatsAppDisponibilita';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Alert } from '../components/ui/Alert';
@@ -1055,6 +1056,9 @@ function Staff() {
                         <Pencil size={16} />
                         Modifica
                       </button>
+                    )}
+                    {staff.phone && (
+                      <WhatsAppDisponibilita phone={staff.phone} nome={`${staff.firstName} ${staff.lastName}`} />
                     )}
                     <button
                       onClick={() => openProfiloPdf(staff)}

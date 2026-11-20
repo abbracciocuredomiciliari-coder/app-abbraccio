@@ -5,6 +5,7 @@ import { useModalita } from '../context/ModalitaContext';
 import { Search, MapPin, User, CheckCircle, Building2, ClipboardList, ShieldOff } from 'lucide-react';
 
 const MappaZona = lazy(() => import('../components/MappaZona'));
+import WhatsAppDisponibilita from '../components/WhatsAppDisponibilita';
 
 // ─── Tipi ─────────────────────────────────────────────────────────────────────
 interface Paziente {
@@ -732,6 +733,16 @@ export default function AssegnazionePAI() {
               >
                 ✅ Seleziona questo professionista
               </button>
+              {o.phone && (
+                <div style={{ marginTop: '8px' }}>
+                  <WhatsAppDisponibilita
+                    phone={o.phone}
+                    nome={`${o.firstName} ${o.lastName}`}
+                    contesto={pazienteSelezionato ? `per un incarico di assistenza presso ${pazienteSelezionato.firstName} ${pazienteSelezionato.lastName} (${pazienteSelezionato.address})` : undefined}
+                    fullWidth
+                  />
+                </div>
+              )}
             </div>
           </div>
         );
