@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MessageCircle, X, Send } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { DictationMicButton } from './DictationMicButton';
 
 interface Props {
   phone?: string | null;
@@ -82,6 +83,12 @@ export default function WhatsAppDisponibilita({ phone, nome, contesto, fullWidth
               rows={6}
               style={{ width: '100%', boxSizing: 'border-box', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '10px 12px', fontSize: '0.9rem', lineHeight: 1.5, fontFamily: 'inherit', resize: 'vertical' }}
             />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
+              <DictationMicButton
+                onTranscribed={t => setTesto(prev => prev ? `${prev.trimEnd()} ${t}` : t)}
+              />
+              <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>detta il messaggio a voce — il testo si aggiunge in coda</span>
+            </div>
             <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
               <button type="button" onClick={() => setAperto(false)}
                 style={{ padding: '11px 14px', border: '1px solid #cbd5e1', borderRadius: '10px', background: '#fff', color: '#475569', fontWeight: 700, cursor: 'pointer' }}>
