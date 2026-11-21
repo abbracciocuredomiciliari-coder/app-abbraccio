@@ -669,7 +669,7 @@ function AppShell() {
               <summary className="nav-section-label">Persone e pratiche</summary>
               <Link to="/badanti-intermediazione" className={isActive('/badanti-intermediazione') ? 'active' : ''}>
                 <Users size={18} />
-                Calcolatore prev.
+                Calcolatore CCNL
               </Link>
               <Link to="/patients" className={isActive('/patients') ? 'active' : ''}>
                 <UserCircle size={18} />
