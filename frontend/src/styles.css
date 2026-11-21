@@ -1827,3 +1827,28 @@ button.ab-kpi:hover { box-shadow: var(--shadow-md); border-color: var(--gray-300
 @media (max-width: 420px) {
   .ab-kpis { grid-template-columns: 1fr; }
 }
+
+/* ════════════════════════════════════════════════════════════════════════
+   MOBILE HARDENING GLOBALE — vale per TUTTE le schermate del gestionale.
+   Molte pagine usano stili inline (width/min-width/nowrap/grid a piu'
+   colonne): su schermi stretti quei vincoli facevano sbordare o tagliare
+   le schede. Queste regole li neutralizzano sotto i 768/640px.
+   ════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  /* Larghezze fisse inline non possono superare il contenitore */
+  .content [style*="width"] { max-width: 100% !important; }
+  /* min-width inline non puo' impedire il restringimento */
+  .content [style*="min-width"] { min-width: 0 !important; }
+  /* nowrap inline: il testo va a capo invece di sbordare */
+  .content [style*="nowrap"] { white-space: normal !important; }
+  /* Flex inline (non scrollabili): le righe possono andare a capo */
+  .content [style*="display: flex"]:not([style*="overflow-x"]),
+  .content [style*="display:flex"]:not([style*="overflow-x"]) { flex-wrap: wrap !important; }
+}
+
+@media (max-width: 640px) {
+  /* Qualunque griglia inline multi-colonna collassa in una colonna.
+     I bottoni/icone inline si dispongono sotto il contenuto: poco elegante
+     ma sempre utilizzabile su schermi stretti. */
+  .content [style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
+}
