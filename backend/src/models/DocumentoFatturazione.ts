@@ -31,6 +31,13 @@ export interface IDocumentoFatturazione extends Document {
   totaleMensileStimato?: number; // costo ricorrente mensile (es. badante + gestione amministrativa), informativo
   totaleMensileLabel?: string;
   documentoOrigineId?: Types.ObjectId; // se una fattura nasce dalla conferma di un preventivo
+  // Accettazione preventivo → pronto per fatturazione (da firma paziente o da ufficio)
+  accettazione?: {
+    accettato: boolean;
+    il?: Date;
+    da?: 'firma' | 'ufficio';
+    utente?: string;
+  };
   // ── Amministrazione ─────────────────────────────────────────────────────
   // Distinti: emissione (stato), trasmissione, incasso e archiviazione.
   // Un documento archiviato NON è necessariamente pagato.
@@ -95,6 +102,12 @@ const documentoFatturazioneSchema = new Schema<IDocumentoFatturazione>(
     totaleMensileStimato: { type: Number },
     totaleMensileLabel: { type: String, trim: true },
     documentoOrigineId: { type: Schema.Types.ObjectId, ref: 'DocumentoFatturazione' },
+    accettazione: {
+      accettato: { type: Boolean, default: false },
+      il: { type: Date },
+      da: { type: String, enum: ['firma', 'ufficio'] },
+      utente: { type: String, trim: true },
+    },
     tipoDocumentoFiscale: { type: String, enum: ['standard', 'nota_credito', 'acconto'], default: 'standard' },
     notaCreditoDiId: { type: Schema.Types.ObjectId, ref: 'DocumentoFatturazione' },
     dataTrasmissione: { type: Date },

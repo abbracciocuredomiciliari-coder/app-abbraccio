@@ -26,6 +26,7 @@ interface DocumentoFatturazione {
   rifiutatoIl?: string;
   note?: string;
   documentoOrigineId?: string;
+  accettazione?: { accettato: boolean; il?: string; da?: 'firma' | 'ufficio'; utente?: string };
   firma?: {
     firmato: boolean;
     firmatoIl?: string;
@@ -50,14 +51,19 @@ function formatEuro(n: number) {
   return `€${(Number(n) || 0).toFixed(2)}`;
 }
 
+function isAccettatoPrev(doc: DocumentoFatturazione) {
+  return doc.stato === 'firmato' || !!doc.firma?.firmato || !!doc.accettazione?.accettato;
+}
+
 function badgeStato(doc: DocumentoFatturazione) {
-  if (doc.stato === 'firmato' || doc.firma?.firmato) {
-    return { testo: '✍️ Firmato', bg: '#dcfce7', color: '#166534' };
+  if (isAccettatoPrev(doc)) {
+    const da = doc.accettazione?.da || (doc.stato === 'firmato' || doc.firma?.firmato ? 'firma' : 'ufficio');
+    return { testo: da === 'firma' ? '✓ Accettato ✍️' : '✓ Accettato (ufficio)', bg: '#dcfce7', color: '#166534' };
   }
   if (doc.stato === 'rifiutato') {
     return { testo: '🚫 Rifiutato', bg: '#fee2e2', color: '#b91c1c' };
   }
-  return { testo: '✅ Emesso', bg: '#fef3c7', color: '#92400e' };
+  return { testo: '⏳ In attesa', bg: '#fef3c7', color: '#92400e' };
 }
 
 interface PreventivoInviato {
@@ -100,6 +106,10 @@ export default function ArchivioPreventivi() {
   // ?vista=inviati — vista dedicata: solo l'archivio dei preventivi veloci
   // mandati via WhatsApp/email senza paziente (pulsante in Amministrazione).
   const vistaInviati = searchParams.get('vista') === 'inviati';
+  // ?vista=attesa | ?vista=accettati — i due percorsi distinti dei preventivi
+  const vistaAttesa = searchParams.get('vista') === 'attesa';
+  const vistaAccettati = searchParams.get('vista') === 'accettati';
+  const vistaTutti = !vistaInviati && !vistaAttesa && !vistaAccettati;
 
   const filtraRicerca = (d: DocumentoFatturazione) => {
     if (pazienteFiltro && String(d.patient?._id || '') !== pazienteFiltro) return false;
@@ -116,6 +126,11 @@ export default function ArchivioPreventivi() {
       .filter(d => d.tipo === 'preventivo' && d.stato !== 'annullato' && d.riferimentoTipo !== 'landing')
       .filter(filtraRicerca);
   }, [documenti, ricerca]);
+
+  // I preventivi NON stanno mescolati: in attesa / accettati (pronti per fattura) / rifiutati
+  const prevAttesa = useMemo(() => archivioPreventivi.filter(d => d.stato !== 'rifiutato' && !isAccettatoPrev(d)), [archivioPreventivi]);
+  const prevAccettati = useMemo(() => archivioPreventivi.filter(isAccettatoPrev), [archivioPreventivi]);
+  const prevRifiutati = useMemo(() => archivioPreventivi.filter(d => d.stato === 'rifiutato'), [archivioPreventivi]);
 
   // Preventivi generati dal calcolatore online (/preventivo): lead da ricontattare
   const preventiviOnline = useMemo(() => {
@@ -288,12 +303,106 @@ export default function ArchivioPreventivi() {
     );
   }
 
+  const renderRigaPrev = (prev: DocumentoFatturazione) => {
+    const fattura = documenti.find(d => d.tipo === 'fattura' && d.documentoOrigineId === prev._id);
+    const badge = badgeStato(prev);
+    const rigaOpacity = prev.stato === 'rifiutato' ? 0.65 : 1;
+    return (
+      <tr key={prev._id} style={{ borderBottom: '1px solid #f1f5f9', opacity: rigaOpacity }}>
+        <td style={{ padding: '8px', fontWeight: 600 }}>{prev.numero}</td>
+        <td style={{ padding: '8px' }}>{prev.patient?.firstName} {prev.patient?.lastName}</td>
+        <td style={{ padding: '8px' }}>{formatData(prev.data)}</td>
+        <td style={{ padding: '8px' }}>
+          {prev.firma?.firmato && prev.firma.firmatoIl
+            ? formatData(prev.firma.firmatoIl)
+            : prev.accettazione?.accettato && prev.accettazione.il
+              ? formatData(prev.accettazione.il)
+              : prev.stato === 'rifiutato'
+                ? formatData(prev.rifiutatoIl)
+                : '-'}
+        </td>
+        <td style={{ padding: '8px', textAlign: 'right', fontWeight: 700, color: '#166534' }}>{formatEuro(prev.totale)}</td>
+        <td style={{ padding: '8px', textAlign: 'center' }}>
+          <span
+            title={prev.stato === 'rifiutato' ? (prev.motivazioneRifiuto || 'Motivazione non indicata') : undefined}
+            style={{ padding: '3px 10px', borderRadius: '10px', fontSize: '0.75rem', fontWeight: 700, background: badge.bg, color: badge.color, whiteSpace: 'nowrap' }}
+          >
+            {badge.testo}
+          </span>
+        </td>
+        <td style={{ padding: '8px' }}>{fattura ? fattura.numero : '-'}</td>
+        <td style={{ padding: '8px' }}>
+          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+            <button
+              onClick={() => anteprimaDocumento(prev)}
+              title={prev.firma?.firmato ? 'Anteprima preventivo firmato' : 'Anteprima preventivo'}
+              style={{ background: '#f0f9ff', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#0ea5e9' }}
+            >
+              <Eye size={14} />
+            </button>
+            <button
+              onClick={() => scaricaDocumentoPDF(prev)}
+              title={prev.firma?.firmato ? 'Scarica preventivo firmato' : 'Scarica preventivo'}
+              style={{ background: prev.firma?.firmato ? '#dcfce7' : 'var(--brand-50)', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: prev.firma?.firmato ? '#166534' : 'var(--brand-600)' }}
+            >
+              <Download size={14} />
+            </button>
+            <button
+              onClick={() => rinviaDocumento(prev)}
+              title="Rinvia per email"
+              style={{ background: 'var(--brand-50)', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: 'var(--brand-600)' }}
+            >
+              <Mail size={14} />
+            </button>
+            {user?.role === 'admin' && (
+              <button
+                onClick={() => eliminaDocumento(prev)}
+                title="Elimina definitivamente"
+                style={{ background: '#fee2e2', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#b91c1c' }}
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  const tabellaPrev = (lista: DocumentoFatturazione[], titolo: string, n: number, colore: string, bg: string, bordo: string) => (
+    <>
+      <h4 style={{ margin: '18px 0 0', padding: '8px 12px', background: bg, color: colore, borderRadius: '8px 8px 0 0', fontSize: '0.9rem', fontWeight: 700 }}>
+        {titolo} <span style={{ background: '#fff', borderRadius: '12px', padding: '1px 9px', fontSize: '0.78rem' }}>{n}</span>
+      </h4>
+      <div style={{ overflowX: 'auto', border: `1px solid ${bordo}`, borderTop: 'none', borderRadius: '0 0 8px 8px' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
+              <th style={{ textAlign: 'left', padding: '8px' }}>Preventivo</th>
+              <th style={{ textAlign: 'left', padding: '8px' }}>Paziente</th>
+              <th style={{ textAlign: 'left', padding: '8px' }}>Data doc.</th>
+              <th style={{ textAlign: 'left', padding: '8px' }}>Accettato/Firmato/Rifiutato il</th>
+              <th style={{ textAlign: 'right', padding: '8px' }}>Totale</th>
+              <th style={{ textAlign: 'center', padding: '8px' }}>Stato</th>
+              <th style={{ textAlign: 'left', padding: '8px' }}>Fattura collegata</th>
+              <th style={{ padding: '8px' }} />
+            </tr>
+          </thead>
+          <tbody>{lista.map(renderRigaPrev)}</tbody>
+        </table>
+      </div>
+    </>
+  );
+
   return (
     <section className="fade-in section-wide">
       <h1 style={{ margin: 0, marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '12px', color: 'var(--brand-700)', flexWrap: 'wrap' }}>
         {vistaInviati ? <Send size={28} /> : <ClipboardList size={28} />}
-        {vistaInviati ? 'Preventivi veloci inviati' : 'Archivio Preventivi'}
-        {vistaInviati && (
+        {vistaInviati ? 'Preventivi veloci inviati'
+          : vistaAttesa ? 'Preventivi in attesa di accettazione'
+          : vistaAccettati ? 'Preventivi accettati — pronti per fatturazione'
+          : 'Archivio Preventivi'}
+        {(vistaInviati || vistaAttesa || vistaAccettati) && (
           <button type="button" onClick={() => setSearchParams({})} style={{ marginLeft: 'auto', background: 'var(--brand-50)', border: '1px solid var(--brand-200)', color: 'var(--brand-700)', borderRadius: '8px', padding: '7px 14px', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600 }}>
             ← Tutto l'archivio preventivi
           </button>
@@ -305,7 +414,7 @@ export default function ArchivioPreventivi() {
       ) : (
         <>
         {/* ── Preventivi dal calcolatore online (/preventivo) ── */}
-        {!vistaInviati && !isConsulenza && (
+        {vistaTutti && !isConsulenza && (
         <div style={{ background: 'white', borderRadius: '12px', padding: '20px', marginBottom: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', border: '1px solid var(--brand-200)', borderLeft: '4px solid var(--brand-700)' }}>
           <div onClick={() => setShowOnline(!showOnline)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--brand-700)' }}>
@@ -376,7 +485,7 @@ export default function ArchivioPreventivi() {
         )}
 
         {/* ── Preventivi veloci inviati via WhatsApp/email senza paziente ── */}
-        {!isConsulenza && (
+        {!isConsulenza && (vistaTutti || vistaInviati) && (
         <div style={{ background: 'white', borderRadius: '12px', padding: '20px', marginBottom: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', border: '1px solid #fde68a', borderLeft: '4px solid #d97706' }}>
           <div onClick={() => setShowInviati(!showInviati)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', color: '#92400e' }}>
@@ -484,16 +593,16 @@ export default function ArchivioPreventivi() {
         </div>
         )}
 
-        {!vistaInviati && (
+        {(vistaTutti || vistaAttesa || vistaAccettati) && (
         <div style={{ background: 'white', borderRadius: '12px', padding: '20px', marginBottom: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', border: '1px solid #e2e8f0' }}>
           <div onClick={() => setShowArchivio(!showArchivio)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', color: '#374151' }}>
-              <FileText size={20} />Preventivi emessi e firmati
+              <FileText size={20} />Preventivi
               <span style={{ background: '#fef3c7', color: '#92400e', borderRadius: '20px', padding: '2px 10px', fontSize: '0.8rem' }}>{archivioPreventivi.length}</span>
             </h3>
             {showArchivio ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
           </div>
-          {showArchivio && (
+          {(showArchivio || vistaAttesa || vistaAccettati) && (
             <>
               {pazienteFiltro && (
                 <div style={{ marginTop: '12px', background: 'var(--brand-50)', border: '1px solid #bae6fd', borderRadius: '8px', padding: '8px 12px', fontSize: '0.83rem', color: 'var(--brand-700)', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -510,90 +619,41 @@ export default function ArchivioPreventivi() {
                   style={{ width: '100%', maxWidth: '380px', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db' }}
                 />
               </div>
+              <div style={{ display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap' }}>
+                {([
+                  { v: undefined, label: `Tutti (${archivioPreventivi.length})` },
+                  { v: 'attesa', label: `⏳ In attesa (${prevAttesa.length})` },
+                  { v: 'accettati', label: `✓ Accettati / pronti (${prevAccettati.length})` },
+                ] as { v?: string; label: string }[]).map(t => {
+                  const attivo = t.v === undefined ? vistaTutti : searchParams.get('vista') === t.v;
+                  return (
+                    <button
+                      key={t.v || 'tutti'}
+                      type="button"
+                      onClick={() => setSearchParams(t.v ? { vista: t.v } : {})}
+                      style={{ padding: '7px 14px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer', border: attivo ? '2px solid var(--brand-700)' : '1px solid #d1d5db', background: attivo ? 'var(--brand-50)' : '#fff', color: attivo ? 'var(--brand-700)' : '#374151' }}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
               {archivioPreventivi.length === 0 ? (
                 <p style={{ color: '#9ca3af', marginTop: '14px', marginBottom: 0 }}>Nessun preventivo in archivio.</p>
+              ) : vistaAttesa ? (
+                prevAttesa.length === 0
+                  ? <p style={{ color: '#9ca3af', marginTop: '14px', marginBottom: 0 }}>Nessun preventivo in attesa di accettazione.</p>
+                  : tabellaPrev(prevAttesa, '⏳ Preventivi in attesa di accettazione', prevAttesa.length, '#92400e', '#fef3c7', '#fde68a')
+              ) : vistaAccettati ? (
+                prevAccettati.length === 0
+                  ? <p style={{ color: '#9ca3af', marginTop: '14px', marginBottom: 0 }}>Nessun preventivo accettato.</p>
+                  : tabellaPrev(prevAccettati, '✓ Preventivi accettati — pronti per la fatturazione', prevAccettati.length, '#166534', '#dcfce7', '#bbf7d0')
               ) : (
-                <div style={{ overflowX: 'auto', marginTop: '14px' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead>
-                      <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
-                        <th style={{ textAlign: 'left', padding: '8px' }}>Preventivo</th>
-                        <th style={{ textAlign: 'left', padding: '8px' }}>Paziente</th>
-                        <th style={{ textAlign: 'left', padding: '8px' }}>Data doc.</th>
-                        <th style={{ textAlign: 'left', padding: '8px' }}>Firmato/Rifiutato il</th>
-                        <th style={{ textAlign: 'right', padding: '8px' }}>Totale</th>
-                        <th style={{ textAlign: 'center', padding: '8px' }}>Stato</th>
-                        <th style={{ textAlign: 'left', padding: '8px' }}>Fattura collegata</th>
-                        <th style={{ padding: '8px' }} />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {archivioPreventivi.map(prev => {
-                        const fattura = documenti.find(d => d.tipo === 'fattura' && d.documentoOrigineId === prev._id);
-                        const badge = badgeStato(prev);
-                        const rigaOpacity = prev.stato === 'rifiutato' ? 0.65 : 1;
-                        return (
-                          <tr key={prev._id} style={{ borderBottom: '1px solid #f1f5f9', opacity: rigaOpacity }}>
-                            <td style={{ padding: '8px', fontWeight: 600 }}>{prev.numero}</td>
-                            <td style={{ padding: '8px' }}>{prev.patient?.firstName} {prev.patient?.lastName}</td>
-                            <td style={{ padding: '8px' }}>{formatData(prev.data)}</td>
-                            <td style={{ padding: '8px' }}>
-                              {prev.firma?.firmato && prev.firma.firmatoIl
-                                ? formatData(prev.firma.firmatoIl)
-                                : prev.stato === 'rifiutato'
-                                  ? formatData(prev.rifiutatoIl)
-                                  : '-'}
-                            </td>
-                            <td style={{ padding: '8px', textAlign: 'right', fontWeight: 700, color: '#166534' }}>{formatEuro(prev.totale)}</td>
-                            <td style={{ padding: '8px', textAlign: 'center' }}>
-                              <span
-                                title={prev.stato === 'rifiutato' ? (prev.motivazioneRifiuto || 'Motivazione non indicata') : undefined}
-                                style={{ padding: '3px 10px', borderRadius: '10px', fontSize: '0.75rem', fontWeight: 700, background: badge.bg, color: badge.color, whiteSpace: 'nowrap' }}
-                              >
-                                {badge.testo}
-                              </span>
-                            </td>
-                            <td style={{ padding: '8px' }}>{fattura ? fattura.numero : '-'}</td>
-                            <td style={{ padding: '8px' }}>
-                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-                                <button
-                                  onClick={() => anteprimaDocumento(prev)}
-                                  title={prev.firma?.firmato ? 'Anteprima preventivo firmato' : 'Anteprima preventivo'}
-                                  style={{ background: '#f0f9ff', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#0ea5e9' }}
-                                >
-                                  <Eye size={14} />
-                                </button>
-                                <button
-                                  onClick={() => scaricaDocumentoPDF(prev)}
-                                  title={prev.firma?.firmato ? 'Scarica preventivo firmato' : 'Scarica preventivo'}
-                                  style={{ background: prev.firma?.firmato ? '#dcfce7' : 'var(--brand-50)', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: prev.firma?.firmato ? '#166534' : 'var(--brand-600)' }}
-                                >
-                                  <Download size={14} />
-                                </button>
-                                <button
-                                  onClick={() => rinviaDocumento(prev)}
-                                  title="Rinvia per email"
-                                  style={{ background: 'var(--brand-50)', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: 'var(--brand-600)' }}
-                                >
-                                  <Mail size={14} />
-                                </button>
-                                {user?.role === 'admin' && (
-                                  <button
-                                    onClick={() => eliminaDocumento(prev)}
-                                    title="Elimina definitivamente"
-                                    style={{ background: '#fee2e2', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#b91c1c' }}
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <>
+                  {prevAttesa.length > 0 && tabellaPrev(prevAttesa, '⏳ In attesa di accettazione', prevAttesa.length, '#92400e', '#fef3c7', '#fde68a')}
+                  {prevAccettati.length > 0 && tabellaPrev(prevAccettati, '✓ Accettati — pronti per la fatturazione', prevAccettati.length, '#166534', '#dcfce7', '#bbf7d0')}
+                  {prevRifiutati.length > 0 && tabellaPrev(prevRifiutati, '🚫 Rifiutati', prevRifiutati.length, '#b91c1c', '#fee2e2', '#fecaca')}
+                </>
               )}
             </>
           )}

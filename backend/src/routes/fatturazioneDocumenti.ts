@@ -159,6 +159,11 @@ router.post('/:id/converti-in-fattura', authenticateToken, authorizeRole(...RUOL
     if (!preventivo) return res.status(404).json({ message: 'Preventivo non trovato' });
     if (preventivo.tipo !== 'preventivo') return res.status(400).json({ message: 'Il documento indicato non è un preventivo' });
 
+    const accettato = preventivo.stato === 'firmato' || !!preventivo.accettazione?.accettato;
+    if (!accettato) {
+      return res.status(400).json({ message: 'Il preventivo non è ancora stato accettato (firma paziente o accettazione ufficio). Primo l\'accettazione, poi la fattura.' });
+    }
+
     const pazientePrev = await Patient.findById(preventivo.patient);
     const numero = await generaNumero('fattura', isPazienteConsulenza(pazientePrev) || preventivo.riferimentoTipo === 'badante');
     const user = req.user as { name?: string; email?: string } | undefined;
@@ -275,6 +280,10 @@ router.post('/firma/:token', async (req: Request, res: Response) => {
       nome: nome || docMongoose.firma?.nome,
     };
     docMongoose.stato = 'firmato';
+    if (docMongoose.tipo === 'preventivo') {
+      // La firma del paziente = accettazione → pronto per fatturazione
+      docMongoose.accettazione = { accettato: true, il: new Date(), da: 'firma' };
+    }
     await docMongoose.save();
 
     // Il paziente ha accettato il documento: esce dalla fase di accettazione
@@ -648,6 +657,32 @@ router.put('/:id', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog
 });
 
 // PATCH /api/fatturazione-documenti/:id/annulla — annulla un documento (solo gestione)
+// PATCH /api/fatturazione-documenti/:id/accetta — accettazione manuale preventivo da ufficio
+router.patch('/:id/accetta', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('fatturazione_documenti', 'UPDATE'), async (req: AuthRequest, res: Response) => {
+  try {
+    const doc = await DocumentoFatturazione.findById(req.params.id);
+    if (!doc) return res.status(404).json({ message: 'Documento non trovato' });
+    if (doc.tipo !== 'preventivo') return res.status(400).json({ message: 'L\'accettazione manuale vale solo per i preventivi' });
+    if (doc.stato === 'annullato' || doc.stato === 'rifiutato') return res.status(400).json({ message: `Il documento è ${doc.stato}` });
+
+    const accetta = req.body.accettato !== false;
+    if (!accetta) {
+      if (doc.firma?.firmato || doc.accettazione?.da === 'firma') {
+        return res.status(400).json({ message: 'Il preventivo è stato accettato con firma del paziente: non è revocabile da ufficio' });
+      }
+      doc.accettazione = { accettato: false };
+    } else {
+      if (doc.accettazione?.accettato) return res.json(doc);
+      const user = req.user as { name?: string; email?: string } | undefined;
+      doc.accettazione = { accettato: true, il: new Date(), da: 'ufficio', utente: user?.name || user?.email };
+    }
+    await doc.save();
+    return res.json(doc);
+  } catch (error: any) {
+    return res.status(500).json({ message: "Errore nell'aggiornamento dell'accettazione", error: error.message });
+  }
+});
+
 router.patch('/:id/annulla', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('fatturazione_documenti', 'UPDATE'), async (req: Request, res: Response) => {
   try {
     const doc = await DocumentoFatturazione.findById(req.params.id);

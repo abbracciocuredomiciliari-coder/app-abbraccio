@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../api/api';
-import { Plus, Euro, Send, Paperclip, AlertTriangle, RefreshCw, FileDown, Receipt, Archive, ClipboardList, Calculator, Tag, Inbox, ArrowRight } from 'lucide-react';
+import { Plus, Euro, Send, Paperclip, AlertTriangle, RefreshCw, FileDown, Receipt, Archive, ClipboardList, Calculator, Tag, Inbox, ArrowRight, CheckCircle2 } from 'lucide-react';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // AMMINISTRAZIONE UNICA — archivio condiviso dei documenti economici di tutte
@@ -633,6 +633,8 @@ export default function Amministrazione() {
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '16px' }}>
                   {[
                     ['/gestione-fatturazione', <Receipt size={16} />, 'Fatturazione pazienti'],
+                    ['/archivio-preventivi?vista=attesa', <ClipboardList size={16} />, 'Preventivi da accettare'],
+                    ['/archivio-preventivi?vista=accettati', <CheckCircle2 size={16} />, 'Preventivi pronti x fattura'],
                     ['/preventivo-veloce', <Calculator size={16} />, 'Preventivo veloce'],
                     ['/tariffario', <Tag size={16} />, 'Tariffario'],
                     ['/archivio-preventivi?vista=inviati', <Send size={16} />, 'Preventivi veloci inviati'],
@@ -939,7 +941,8 @@ export default function Amministrazione() {
               <div className="ab-panel-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '12px' }}>
                 {[
                   ['/archivio-fatture', <Archive size={18} />, 'Archivio fatture', 'fatture emesse con storico e documenti'],
-                  ['/archivio-preventivi', <ClipboardList size={18} />, 'Archivio preventivi', 'preventivi e versioni'],
+                  ['/archivio-preventivi?vista=attesa', <ClipboardList size={18} />, 'Preventivi in attesa', 'preventivi emessi da far accettare al paziente'],
+                  ['/archivio-preventivi?vista=accettati', <ClipboardList size={18} />, 'Preventivi accettati', 'firmati o accettati — pronti per la fattura'],
                   ['/archivi-intermediazione', <Archive size={18} />, 'Archivi intermediazione', 'documenti dell\'area intermediazioni'],
                   ['/bacheca', <Inbox size={18} />, 'Consegne amministrative', 'bacheca consegne ufficio ↔ esterno'],
                   ['/gestione-fatturazione', <Receipt size={18} />, 'Gestione fatturazione', 'emissione fatture e preventivi'],

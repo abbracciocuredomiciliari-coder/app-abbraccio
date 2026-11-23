@@ -75,6 +75,7 @@ interface DocumentoFatturazione {
   documentoOrigineId?: string;
   riferimentoTipo?: string;
   riferimentoId?: string;
+  accettazione?: { accettato: boolean; il?: string; da?: 'firma' | 'ufficio'; utente?: string };
   firma?: {
     firmato: boolean;
     firmatoIl?: string;
@@ -455,6 +456,22 @@ const [preventivoIva, setPreventivoIva] = useState(0);
 
   const documentiFiscali = useMemo(() => documenti.filter(d => d.stato !== 'rifiutato'), [documenti]);
   const preventiviRifiutati = useMemo(() => documenti.filter(d => d.tipo === 'preventivo' && d.stato === 'rifiutato'), [documenti]);
+  // Preventivo "accettato" = firmato dal paziente O accettato manualmente dall'ufficio → pronto per fatturazione
+  const isPrevAccettato = (d: DocumentoFatturazione) =>
+    d.tipo === 'preventivo' && (d.stato === 'firmato' || !!d.accettazione?.accettato);
+  const prevInAttesa = useMemo(() => documentiFiscali.filter(d => d.tipo === 'preventivo' && !isPrevAccettato(d)), [documentiFiscali]);
+  const prevPronti = useMemo(() => documentiFiscali.filter(d => d.tipo === 'preventivo' && isPrevAccettato(d)), [documentiFiscali]);
+  const fattureDocs = useMemo(() => documentiFiscali.filter(d => d.tipo === 'fattura'), [documentiFiscali]);
+  const puoGestireDoc = ['admin', 'coordinator', 'direttore'].includes(user?.role || '');
+
+  const accettaPreventivo = async (doc: DocumentoFatturazione, accetta: boolean) => {
+    try {
+      await api.patch(`/fatturazione-documenti/${doc._id}/accetta`, { accettato: accetta });
+      await caricaDocumenti();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || "Errore nell'aggiornamento dell'accettazione");
+    }
+  };
   const documentoCollegato = (doc: DocumentoFatturazione) =>
     doc.tipo === 'fattura'
       ? documenti.find(d => d._id === doc.documentoOrigineId)
@@ -632,6 +649,93 @@ const [preventivoIva, setPreventivoIva] = useState(0);
     win.focus();
     setTimeout(() => win.print(), 500);
   };
+
+  const intestazioneDocs = (
+    <thead>
+      <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
+        <th style={{ textAlign: 'left', padding: '8px' }}>N.</th>
+        <th style={{ textAlign: 'left', padding: '8px' }}>Tipo</th>
+        <th style={{ textAlign: 'left', padding: '8px' }}>Paziente</th>
+        <th style={{ textAlign: 'left', padding: '8px' }}>Collegato a</th>
+        <th style={{ textAlign: 'left', padding: '8px' }}>Data doc.</th>
+        <th style={{ textAlign: 'left', padding: '8px' }}>Data prest.</th>
+        <th style={{ textAlign: 'right', padding: '8px' }}>Totale</th>
+        <th style={{ textAlign: 'center', padding: '8px' }}>Stato</th>
+        <th style={{ padding: '8px' }} />
+      </tr>
+    </thead>
+  );
+
+  const rigaDocumento = (doc: DocumentoFatturazione) => {
+    const collegato = documentoCollegato(doc);
+    const accettato = isPrevAccettato(doc);
+    const daAccett = doc.accettazione?.da || (doc.stato === 'firmato' ? 'firma' : undefined);
+    const statoLabel = doc.stato === 'annullato' ? '❌ Annullato'
+      : accettato ? `✓ Accettato${daAccett === 'firma' ? ' ✍️' : ' (ufficio)'}${doc.firma?.rifiutoRegistro ? ' (rifiuto)' : ''}`
+      : doc.stato === 'firmato' ? `✍️ Firmato${doc.firma?.rifiutoRegistro ? ' (rifiuto)' : ''}`
+      : doc.tipo === 'preventivo' ? '⏳ In attesa'
+      : '✅ Emesso';
+    return (
+      <tr key={doc._id} style={{ borderBottom: '1px solid #f1f5f9', opacity: doc.stato === 'annullato' ? 0.5 : 1 }}>
+        <td style={{ padding: '8px', fontWeight: 600 }}>{doc.numero}</td>
+        <td style={{ padding: '8px' }}>
+          <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '0.75rem', fontWeight: 700, background: doc.tipo === 'preventivo' ? '#fef3c7' : '#dcfce7', color: doc.tipo === 'preventivo' ? '#92400e' : '#166534' }}>
+            {doc.tipo === 'preventivo' ? '📄 Preventivo' : '🧾 Fattura'}
+          </span>
+        </td>
+        <td style={{ padding: '8px' }}>{doc.patient?.firstName} {doc.patient?.lastName}</td>
+        <td style={{ padding: '8px', fontSize: '0.82rem', color: '#6b7280' }}>{collegato ? collegato.numero : '—'}</td>
+        <td style={{ padding: '8px' }}>{formatData(doc.data)}</td>
+        <td style={{ padding: '8px' }}>{doc.dataPrestazione ? formatData(doc.dataPrestazione) : '-'}</td>
+        <td style={{ padding: '8px', textAlign: 'right', fontWeight: 700, color: '#166534' }}>{formatEuro(doc.totale)}</td>
+        <td style={{ padding: '8px', textAlign: 'center' }}>{statoLabel}</td>
+        <td style={{ padding: '8px' }}>
+          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <button onClick={() => anteprimaDocumento(doc)} title="Anteprima PDF" style={{ background: '#f0f9ff', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#0ea5e9' }}><Eye size={14} /></button>
+            <button onClick={() => scaricaDocumentoPDF(doc)} title="Scarica PDF" style={{ background: 'var(--brand-50)', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: 'var(--brand-600)' }}><Download size={14} /></button>
+            {doc.firma?.firmato && (
+              <button onClick={() => scaricaDocumentoFirmato(doc)} title="Scarica PDF firmato" style={{ background: '#dcfce7', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#166534' }}><Download size={14} /></button>
+            )}
+            <button onClick={() => apriInvioEmail(doc)} title="Invia via email" style={{ background: '#f0fdf4', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#16a34a' }}><Mail size={14} /></button>
+            {doc.stato === 'emesso' && !doc.firma?.email && !doc.firma?.token && (
+              <button onClick={() => apriModificaVoci(doc)} title="Modifica voci" style={{ background: '#e0f2fe', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#0284c7' }}><Pencil size={14} /></button>
+            )}
+            <button onClick={() => apriModificaNumero(doc)} title="Modifica numero" style={{ background: '#fefce8', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#ca8a04' }}><Pencil size={14} /></button>
+            {doc.tipo === 'preventivo' && !accettato && doc.stato === 'emesso' && puoGestireDoc && (
+              <button onClick={() => accettaPreventivo(doc, true)} title="Segna come accettato dall'ufficio — diventa pronto per la fattura" style={{ background: '#dcfce7', border: 'none', borderRadius: '6px', padding: '6px 10px', cursor: 'pointer', color: '#166534', fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap' }}>✓ Accetta</button>
+            )}
+            {doc.tipo === 'preventivo' && accettato && doc.accettazione?.da === 'ufficio' && puoGestireDoc && !collegato && (
+              <button onClick={() => accettaPreventivo(doc, false)} title="Riporta in attesa di accettazione" style={{ background: '#fef3c7', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#92400e', fontSize: '0.78rem', fontWeight: 700 }}>↩</button>
+            )}
+            {doc.tipo === 'preventivo' && accettato && (doc.stato === 'emesso' || doc.stato === 'firmato') && !collegato && (
+              <button onClick={() => convertiInFattura(doc)} title="Genera fattura da questo preventivo" style={{ background: '#dcfce7', border: 'none', borderRadius: '6px', padding: '6px 10px', cursor: 'pointer', color: '#166534', fontSize: '0.78rem', fontWeight: 600 }}>→ Fattura</button>
+            )}
+            {doc.tipo === 'fattura' && collegato && (
+              <>
+                <button onClick={() => anteprimaDocumento(collegato)} title={`Anteprima preventivo ${collegato.numero}`} style={{ background: '#fefce8', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#ca8a04' }}><Eye size={14} /></button>
+                <button onClick={() => scaricaDocumentoPDF(collegato)} title={`Scarica preventivo ${collegato.numero}`} style={{ background: '#fef3c7', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#92400e' }}><Download size={14} /></button>
+                {collegato.firma?.firmato && (
+                  <button onClick={() => scaricaDocumentoFirmato(collegato)} title="Scarica preventivo firmato" style={{ background: '#dcfce7', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#166534' }}><Download size={14} /></button>
+                )}
+              </>
+            )}
+            {(doc.stato === 'emesso' || doc.stato === 'firmato') && (
+              <button onClick={() => annullaDocumento(doc)} title="Annulla" style={{ background: '#fef2f2', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#dc2626' }}>✕</button>
+            )}
+            {user?.role === 'admin' && (
+              <button onClick={() => eliminaDocumento(doc)} title="Elimina definitivamente" style={{ background: '#fee2e2', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#b91c1c' }}><Trash2 size={14} /></button>
+            )}
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  const subTestata = (testo: string, n: number, colore: string, bg: string) => (
+    <h4 style={{ margin: '18px 0 0', padding: '8px 12px', background: bg, color: colore, borderRadius: '8px 8px 0 0', fontSize: '0.9rem', fontWeight: 700 }}>
+      {testo} <span style={{ background: '#fff', borderRadius: '12px', padding: '1px 9px', fontSize: '0.78rem' }}>{n}</span>
+    </h4>
+  );
 
   return (
     <section className="fade-in section-wide">
@@ -820,78 +924,41 @@ const [preventivoIva, setPreventivoIva] = useState(0);
             documentiFiscali.length === 0 ? (
               <p style={{ color: '#9ca3af', marginTop: '14px', marginBottom: 0 }}>Nessun documento. Verranno creati dal Centro Prenotazioni.</p>
             ) : (
-              <div style={{ overflowX: 'auto', marginTop: '14px' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>N.</th>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>Tipo</th>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>Paziente</th>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>Collegato a</th>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>Data doc.</th>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>Data prest.</th>
-                      <th style={{ textAlign: 'right', padding: '8px' }}>Totale</th>
-                      <th style={{ textAlign: 'center', padding: '8px' }}>Stato</th>
-                      <th style={{ padding: '8px' }} />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {documentiFiscali.map(doc => {
-                      const collegato = documentoCollegato(doc);
-                      return (
-                      <tr key={doc._id} style={{ borderBottom: '1px solid #f1f5f9', opacity: doc.stato === 'annullato' ? 0.5 : 1 }}>
-                        <td style={{ padding: '8px', fontWeight: 600 }}>{doc.numero}</td>
-                        <td style={{ padding: '8px' }}>
-                          <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '0.75rem', fontWeight: 700, background: doc.tipo === 'preventivo' ? '#fef3c7' : '#dcfce7', color: doc.tipo === 'preventivo' ? '#92400e' : '#166534' }}>
-                            {doc.tipo === 'preventivo' ? '📄 Preventivo' : '🧾 Fattura'}
-                          </span>
-                        </td>
-                        <td style={{ padding: '8px' }}>{doc.patient?.firstName} {doc.patient?.lastName}</td>
-                        <td style={{ padding: '8px', fontSize: '0.82rem', color: '#6b7280' }}>{collegato ? collegato.numero : '—'}</td>
-                        <td style={{ padding: '8px' }}>{formatData(doc.data)}</td>
-                        <td style={{ padding: '8px' }}>{doc.dataPrestazione ? formatData(doc.dataPrestazione) : '-'}</td>
-                        <td style={{ padding: '8px', textAlign: 'right', fontWeight: 700, color: '#166534' }}>{formatEuro(doc.totale)}</td>
-                        <td style={{ padding: '8px', textAlign: 'center' }}>
-                          {doc.stato === 'annullato' ? '❌ Annullato' : doc.stato === 'firmato' ? `✍️ Firmato${doc.firma?.rifiutoRegistro ? ' (rifiuto)' : ''}` : '✅ Emesso'}
-                        </td>
-                        <td style={{ padding: '8px' }}>
-                          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                            <button onClick={() => anteprimaDocumento(doc)} title="Anteprima PDF" style={{ background: '#f0f9ff', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#0ea5e9' }}><Eye size={14} /></button>
-                            <button onClick={() => scaricaDocumentoPDF(doc)} title="Scarica PDF" style={{ background: 'var(--brand-50)', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: 'var(--brand-600)' }}><Download size={14} /></button>
-                            {doc.firma?.firmato && (
-                              <button onClick={() => scaricaDocumentoFirmato(doc)} title="Scarica PDF firmato" style={{ background: '#dcfce7', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#166534' }}><Download size={14} /></button>
-                            )}
-                            <button onClick={() => apriInvioEmail(doc)} title="Invia via email" style={{ background: '#f0fdf4', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#16a34a' }}><Mail size={14} /></button>
-                            {doc.stato === 'emesso' && !doc.firma?.email && !doc.firma?.token && (
-                              <button onClick={() => apriModificaVoci(doc)} title="Modifica voci" style={{ background: '#e0f2fe', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#0284c7' }}><Pencil size={14} /></button>
-                            )}
-                            <button onClick={() => apriModificaNumero(doc)} title="Modifica numero" style={{ background: '#fefce8', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#ca8a04' }}><Pencil size={14} /></button>
-                            {doc.tipo === 'preventivo' && (doc.stato === 'emesso' || doc.stato === 'firmato') && !collegato && (
-                              <button onClick={() => convertiInFattura(doc)} title="Genera fattura da questo preventivo" style={{ background: '#dcfce7', border: 'none', borderRadius: '6px', padding: '6px 10px', cursor: 'pointer', color: '#166534', fontSize: '0.78rem', fontWeight: 600 }}>→ Fattura</button>
-                            )}
-                            {doc.tipo === 'fattura' && collegato && (
-                              <>
-                                <button onClick={() => anteprimaDocumento(collegato)} title={`Anteprima preventivo ${collegato.numero}`} style={{ background: '#fefce8', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#ca8a04' }}><Eye size={14} /></button>
-                                <button onClick={() => scaricaDocumentoPDF(collegato)} title={`Scarica preventivo ${collegato.numero}`} style={{ background: '#fef3c7', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#92400e' }}><Download size={14} /></button>
-                                {collegato.firma?.firmato && (
-                                  <button onClick={() => scaricaDocumentoFirmato(collegato)} title="Scarica preventivo firmato" style={{ background: '#dcfce7', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#166534' }}><Download size={14} /></button>
-                                )}
-                              </>
-                            )}
-                            {(doc.stato === 'emesso' || doc.stato === 'firmato') && (
-                              <button onClick={() => annullaDocumento(doc)} title="Annulla" style={{ background: '#fef2f2', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#dc2626' }}>✕</button>
-                            )}
-                            {user?.role === 'admin' && (
-                              <button onClick={() => eliminaDocumento(doc)} title="Elimina definitivamente" style={{ background: '#fee2e2', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#b91c1c' }}><Trash2 size={14} /></button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                {prevInAttesa.length > 0 && (
+                  <>
+                    {subTestata('📄 Preventivi in attesa di accettazione', prevInAttesa.length, '#92400e', '#fef3c7')}
+                    <div style={{ overflowX: 'auto', border: '1px solid #fde68a', borderTop: 'none', borderRadius: '0 0 8px 8px' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        {intestazioneDocs}
+                        <tbody>{prevInAttesa.map(rigaDocumento)}</tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+                {prevPronti.length > 0 && (
+                  <>
+                    {subTestata('✅ Preventivi accettati — pronti per la fatturazione', prevPronti.length, '#166534', '#dcfce7')}
+                    <div style={{ overflowX: 'auto', border: '1px solid #bbf7d0', borderTop: 'none', borderRadius: '0 0 8px 8px' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        {intestazioneDocs}
+                        <tbody>{prevPronti.map(rigaDocumento)}</tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+                {fattureDocs.length > 0 && (
+                  <>
+                    {subTestata('🧾 Fatture', fattureDocs.length, '#7e22ce', '#f3e8ff')}
+                    <div style={{ overflowX: 'auto', border: '1px solid #e9d5ff', borderTop: 'none', borderRadius: '0 0 8px 8px' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        {intestazioneDocs}
+                        <tbody>{fattureDocs.map(rigaDocumento)}</tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </>
             )
           )}
         </div>
