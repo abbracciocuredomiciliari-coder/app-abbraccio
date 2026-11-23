@@ -97,6 +97,9 @@ export default function ArchivioPreventivi() {
   const [ricerca, setRicerca] = useState(searchParams.get('q') || '');
   // ?paziente=<id> — arriva dal dossier/storico: mostra SOLO i documenti di quel paziente
   const pazienteFiltro = searchParams.get('paziente') || '';
+  // ?vista=inviati — vista dedicata: solo l'archivio dei preventivi veloci
+  // mandati via WhatsApp/email senza paziente (pulsante in Amministrazione).
+  const vistaInviati = searchParams.get('vista') === 'inviati';
 
   const filtraRicerca = (d: DocumentoFatturazione) => {
     if (pazienteFiltro && String(d.patient?._id || '') !== pazienteFiltro) return false;
@@ -287,8 +290,14 @@ export default function ArchivioPreventivi() {
 
   return (
     <section className="fade-in section-wide">
-      <h1 style={{ margin: 0, marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '12px', color: 'var(--brand-700)' }}>
-        <ClipboardList size={28} />Archivio Preventivi
+      <h1 style={{ margin: 0, marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '12px', color: 'var(--brand-700)', flexWrap: 'wrap' }}>
+        {vistaInviati ? <Send size={28} /> : <ClipboardList size={28} />}
+        {vistaInviati ? 'Preventivi veloci inviati' : 'Archivio Preventivi'}
+        {vistaInviati && (
+          <button type="button" onClick={() => setSearchParams({})} style={{ marginLeft: 'auto', background: 'var(--brand-50)', border: '1px solid var(--brand-200)', color: 'var(--brand-700)', borderRadius: '8px', padding: '7px 14px', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600 }}>
+            ← Tutto l'archivio preventivi
+          </button>
+        )}
       </h1>
 
       {loading ? (
@@ -296,7 +305,7 @@ export default function ArchivioPreventivi() {
       ) : (
         <>
         {/* ── Preventivi dal calcolatore online (/preventivo) ── */}
-        {!isConsulenza && (
+        {!vistaInviati && !isConsulenza && (
         <div style={{ background: 'white', borderRadius: '12px', padding: '20px', marginBottom: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', border: '1px solid var(--brand-200)', borderLeft: '4px solid var(--brand-700)' }}>
           <div onClick={() => setShowOnline(!showOnline)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--brand-700)' }}>
@@ -381,6 +390,17 @@ export default function ArchivioPreventivi() {
               <p style={{ color: '#64748b', fontSize: '0.85rem', margin: '10px 0 0' }}>
                 Inviati da <strong>Preventivo veloce</strong> via WhatsApp o email senza creare il paziente: se il cliente accetta, qui ritrovi cosa gli è stato mandato.
               </p>
+              {vistaInviati && (
+                <div style={{ marginTop: '12px', marginBottom: '4px' }}>
+                  <input
+                    type="text"
+                    value={ricerca}
+                    onChange={e => setRicerca(e.target.value)}
+                    placeholder="Cerca per cliente, email o telefono..."
+                    style={{ width: '100%', maxWidth: '380px', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+                  />
+                </div>
+              )}
               {inviatiVisibili.length === 0 ? (
                 <p style={{ color: '#9ca3af', marginTop: '14px', marginBottom: 0 }}>Nessun preventivo inviato senza paziente.</p>
               ) : (
@@ -464,6 +484,7 @@ export default function ArchivioPreventivi() {
         </div>
         )}
 
+        {!vistaInviati && (
         <div style={{ background: 'white', borderRadius: '12px', padding: '20px', marginBottom: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', border: '1px solid #e2e8f0' }}>
           <div onClick={() => setShowArchivio(!showArchivio)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', color: '#374151' }}>
@@ -577,6 +598,7 @@ export default function ArchivioPreventivi() {
             </>
           )}
         </div>
+        )}
         </>
       )}
     </section>

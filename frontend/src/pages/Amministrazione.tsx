@@ -633,6 +633,7 @@ export default function Amministrazione() {
                   ['/gestione-fatturazione', <Receipt size={16} />, 'Nuova fattura / preventivo'],
                   ['/archivio-fatture', <Archive size={16} />, 'Archivio fatture'],
                   ['/archivio-preventivi', <ClipboardList size={16} />, 'Archivio preventivi'],
+                  ['/archivio-preventivi?vista=inviati', <Send size={16} />, 'Preventivi veloci inviati'],
                   ['/compenso-incarichi', <Euro size={16} />, 'Compensi incarichi'],
                   ['/gestione-ritenute', <Euro size={16} />, 'Ritenute professionisti'],
                   ['/tariffario', <Tag size={16} />, 'Tariffario'],
