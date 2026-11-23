@@ -537,7 +537,7 @@ function Patients() {
         setPatients(prev => prev.map(p => p._id === preventivoRapidoPaziente._id ? { ...p, codiceFiscale: cfPulito } : p));
         setFilteredPatients(prev => prev.map(p => p._id === preventivoRapidoPaziente._id ? { ...p, codiceFiscale: cfPulito } : p));
       }
-      await api.post('/fatturazione-documenti', {
+      const res = await api.post('/fatturazione-documenti', {
         tipo: 'preventivo',
         patient: preventivoRapidoPaziente._id,
         dataPrestazione: preventivoRapidoData || undefined,
@@ -550,8 +550,22 @@ function Patients() {
           tipo: r.tipo || undefined,
         })),
       });
-      setSuccess('✅ Preventivo generato! Lo trovi in Gestione Fatturazione.');
-      setTimeout(() => setSuccess(''), 4000);
+      const docCreato = res.data;
+      const emailPaziente = preventivoRapidoPaziente.email || '';
+      let msg = `✅ Preventivo ${docCreato?.numero || ''} generato! Lo trovi in Gestione Fatturazione — NON inviato al paziente.`;
+      if (emailPaziente && confirm(`Preventivo ${docCreato?.numero || ''} generato.\n\nInviarlo subito via email a ${emailPaziente}?\n(Annulla = resta solo salvato, lo invii dopo da Gestione Fatturazione)`)) {
+        try {
+          await api.post(`/fatturazione-documenti/${docCreato._id}/invia-email`, {
+            email: emailPaziente,
+            nome: `${preventivoRapidoPaziente.firstName} ${preventivoRapidoPaziente.lastName}`.trim(),
+          });
+          msg = `✅ Preventivo ${docCreato.numero} generato e inviato via email a ${emailPaziente}.`;
+        } catch {
+          msg = `⚠️ Preventivo ${docCreato.numero} generato ma email NON inviata — riprova da Gestione Fatturazione.`;
+        }
+      }
+      setSuccess(msg);
+      setTimeout(() => setSuccess(''), 5000);
       chiudiPreventivoRapido();
     } catch (err: any) {
       setPreventivoRapidoError(err?.response?.data?.message || 'Errore nella generazione del preventivo');
@@ -1568,16 +1582,18 @@ function Patients() {
                   )}
                   {(patient.inAccettazione || patient.inAttesaConferma) && !patient.terminato && (user?.role === 'admin' || user?.role === 'coordinator') && (
                     <>
-                      <button
-                        onClick={() => isConsulenza
-                          ? navigate(`/badanti-intermediazione?patientId=${patient._id}`)
-                          : apriPreventivoRapido(patient)}
-                        className="tw-bg-amber-500 tw-text-white tw-whitespace-nowrap"
-                        title={isConsulenza ? 'Apri Intermediazioni con la simulazione costo per questo paziente' : 'Genera subito un preventivo per questo paziente, senza creare un piano di lavoro'}
-                      >
-                        <FileText size={16} />
-                        {isConsulenza ? 'Simula costo' : 'Preventivo'}
-                      </button>
+                      {(isConsulenza || patient.inAccettazione) && (
+                        <button
+                          onClick={() => isConsulenza
+                            ? navigate(`/badanti-intermediazione?patientId=${patient._id}`)
+                            : apriPreventivoRapido(patient)}
+                          className="tw-bg-amber-500 tw-text-white tw-whitespace-nowrap"
+                          title={isConsulenza ? 'Apri Intermediazioni con la simulazione costo per questo paziente' : 'Genera subito un preventivo per questo paziente, senza creare un piano di lavoro'}
+                        >
+                          <FileText size={16} />
+                          {isConsulenza ? 'Simula costo' : 'Preventivo'}
+                        </button>
+                      )}
                       {patient.inAccettazione && (
                         <button
                           onClick={() => segnaAttesaConferma(patient)}
