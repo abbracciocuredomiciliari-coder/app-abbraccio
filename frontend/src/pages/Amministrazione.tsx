@@ -628,20 +628,31 @@ export default function Amministrazione() {
                 <h2 className="ab-h2">Strumenti di gestione</h2>
                 <span className="ab-count">accessi rapidi</span>
               </div>
-              <div className="ab-panel-body" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {[
-                  ['/gestione-fatturazione', <Receipt size={16} />, 'Nuova fattura / preventivo'],
-                  ['/archivio-fatture', <Archive size={16} />, 'Archivio fatture'],
-                  ['/archivio-preventivi', <ClipboardList size={16} />, 'Archivio preventivi'],
-                  ['/archivio-preventivi?vista=inviati', <Send size={16} />, 'Preventivi veloci inviati'],
-                  ['/compenso-incarichi', <Euro size={16} />, 'Compensi incarichi'],
-                  ['/gestione-ritenute', <Euro size={16} />, 'Ritenute professionisti'],
-                  ['/tariffario', <Tag size={16} />, 'Tariffario'],
-                  ['/preventivo-veloce', <Calculator size={16} />, 'Preventivo veloce'],
-                  ['/esportazione-siat', <FileDown size={16} />, 'Rendicontazione SIAT'],
-                ].map(([to, icon, label]) => (
-                  <Link key={to as string} to={to as string} className="ab-btn">{icon}{label}</Link>
-                ))}
+              <div className="ab-panel-body">
+                <p style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase', letterSpacing: '0.4px', margin: '0 0 8px' }}>Documenti e strumenti</p>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '16px' }}>
+                  {[
+                    ['/gestione-fatturazione', <Receipt size={16} />, 'Fatturazione pazienti'],
+                    ['/preventivo-veloce', <Calculator size={16} />, 'Preventivo veloce'],
+                    ['/tariffario', <Tag size={16} />, 'Tariffario'],
+                    ['/archivio-preventivi?vista=inviati', <Send size={16} />, 'Preventivi veloci inviati'],
+                  ].map(([to, icon, label]) => (
+                    <Link key={to as string} to={to as string} className="ab-btn">{icon}{label}</Link>
+                  ))}
+                </div>
+                <p style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase', letterSpacing: '0.4px', margin: '0 0 8px' }}>Compensi e rendiconti</p>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '10px' }}>
+                  {[
+                    ['/compenso-incarichi', <Euro size={16} />, 'Compensi incarichi'],
+                    ['/gestione-ritenute', <Euro size={16} />, 'Ritenute professionisti'],
+                    ['/esportazione-siat', <FileDown size={16} />, 'Rendicontazione SIAT'],
+                  ].map(([to, icon, label]) => (
+                    <Link key={to as string} to={to as string} className="ab-btn">{icon}{label}</Link>
+                  ))}
+                </div>
+                <p style={{ fontSize: '0.78rem', color: 'var(--gray-500)', margin: '4px 0 0' }}>
+                  Gli archivi documentali (fatture, preventivi, consegne) sono nella sezione <strong>Archivi</strong> qui sopra.
+                </p>
               </div>
             </div>
 
