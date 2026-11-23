@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState, useMemo, useRef } from 'react';
+import { FormEvent, ReactNode, useEffect, useState, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api/api';
 import { useAuth } from '../context/AuthContext';
@@ -124,14 +124,27 @@ const FABBISOGNI_OPTIONS: Record<MacroCategoria, {
     ],
 };
 const GIORNI_DEFAULT = [
-    { giorno: 1, label: 'Lun', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60 },
-    { giorno: 2, label: 'Mar', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60 },
-    { giorno: 3, label: 'Mer', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60 },
-    { giorno: 4, label: 'Gio', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60 },
-    { giorno: 5, label: 'Ven', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60 },
-    { giorno: 6, label: 'Sab', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60 },
-    { giorno: 0, label: 'Dom', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60 },
+    { giorno: 1, label: 'Lun', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
+    { giorno: 2, label: 'Mar', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
+    { giorno: 3, label: 'Mer', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
+    { giorno: 4, label: 'Gio', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
+    { giorno: 5, label: 'Ven', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
+    { giorno: 6, label: 'Sab', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
+    { giorno: 0, label: 'Dom', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
 ];
+// Sezione numerata del form incarico — stesso stile delle card gestionale
+function SezioneIncarico({ n, titolo, hint, children }: { n: number; titolo: string; hint?: string; children: ReactNode }) {
+    return (<div className="tw-bg-white tw-rounded-2xl tw-border tw-border-slate-100 tw-shadow-sm tw-p-5">
+        <div className="tw-flex tw-items-center tw-gap-2.5 tw-mb-4">
+          <span className="tw-w-6 tw-h-6 tw-rounded-full tw-bg-brand-700 tw-text-white tw-text-xs tw-font-bold tw-flex tw-items-center tw-justify-center tw-flex-shrink-0">{n}</span>
+          <div>
+            <div className="tw-font-bold tw-text-sm tw-text-slate-800">{titolo}</div>
+            {hint && <div className="tw-text-[0.7rem] tw-text-slate-400 tw-font-normal">{hint}</div>}
+          </div>
+        </div>
+        <div className="tw-grid tw-gap-3.5">{children}</div>
+      </div>);
+}
 // ─── Interfacce ───────────────────────────────────────────────────────────────
 interface Paz {
     _id: string;
@@ -465,20 +478,32 @@ export default function CentroPrenotazioni() {
     catch { /***/ } };
     const resetFPiano = () => { setFpTipo('prestazionale'); setFpTask(''); setFpDate(''); setFpFine(''); setFpTime(''); setFpDur(60); setFpOre(1); setFpPaz(''); setFpStaff(''); setFpCats([]); setFpNotes(''); setFpCompenso('nessuno'); setFpTariffa(0); setFpCostoOrario(0); setFpCosto(0); setFpTariffarioSel(''); setFpGiorni(GIORNI_DEFAULT.map(g => ({ ...g }))); setFpMacroCats({ infermieristico: false, riabilitativo: false, medico_specialistiche: false }); setFpFabbisogni({ infermieristico: [], riabilitativo: [], medico_specialistiche: [] }); setFpStaffPerCat({ infermieristico: '', riabilitativo: '', medico_specialistiche: '' }); };
 
-    // Occorrenze dei giorni selezionati nell'intero periodo (data inizio → data fine)
-    const occorrenzePiano = useMemo(() => contaOccorrenzeGiorni(fpDate, fpFine, fpGiorni), [fpDate, fpFine, fpGiorni]);
-    const accessiPiano = occorrenzePiano || 1;
-    const oreTotaliPiano = (fpTipo === 'assistenziale' ? fpOre : 1) * accessiPiano;
+    // Occorrenze di ciascun giorno selezionato nel periodo (data inizio → data fine)
+    const occSingoloGiorno = useMemo(() => {
+        const m = new Map<number, number>();
+        fpGiorni.filter(g => g.attivo).forEach(g => m.set(g.giorno, contaOccorrenzeGiorni(fpDate, fpFine, [g])));
+        return m;
+    }, [fpDate, fpFine, fpGiorni]);
+    const giorniAttiviPiano = fpGiorni.filter(g => g.attivo);
+    // Accessi totali nel periodo: prestazionale conta anche accessiAlGiorno, assistenziale 1 accesso/giorno
+    const accessiPiano = giorniAttiviPiano.length > 0
+        ? giorniAttiviPiano.reduce((s, g) => s + (occSingoloGiorno.get(g.giorno) || 0) * (fpTipo === 'prestazionale' ? Math.max(1, g.accessiAlGiorno) : 1), 0)
+        : 1;
+    // Ore totali nel periodo: per assistenziale somma le ore di ogni singolo giorno (possono essere distinte)
+    const oreTotaliPiano = fpTipo === 'assistenziale'
+        ? (giorniAttiviPiano.length > 0
+            ? Math.round(giorniAttiviPiano.reduce((s, g) => s + (occSingoloGiorno.get(g.giorno) || 0) * ((g.minutiPerAccesso || 60) / 60), 0) * 100) / 100
+            : fpOre)
+        : accessiPiano;
     const compensoTotalePiano = fpCompenso === 'orario' ? oreTotaliPiano * fpTariffa : fpCompenso === 'fisso' ? accessiPiano * fpTariffa : 0;
     const opzioniPazienti = useMemo(() => pazienti.map(p => ({ value: p._id, label: `${p.firstName} ${p.lastName}` })), [pazienti]);
     const opzioniStaff = useMemo(() => staff.map(s => ({ value: s._id, label: `${s.firstName} ${s.lastName}`, sub: s.role })), [staff]);
 
     useEffect(() => {
         if (fpTipo === 'assistenziale' && fpCompenso === 'orario') {
-            const oreTotali = fpOre * occorrenzePiano;
-            setFpCosto(Math.round(oreTotali * fpCostoOrario * 100) / 100);
+            setFpCosto(Math.round(oreTotaliPiano * fpCostoOrario * 100) / 100);
         }
-    }, [fpTipo, fpCompenso, fpOre, occorrenzePiano, fpCostoOrario]);
+    }, [fpTipo, fpCompenso, oreTotaliPiano, fpCostoOrario]);
 
     // Rigenera (o crea) il preventivo collegato a un piano
     const rigeneraPreventivoDoc = async (planId: string, patientId: string, prestazioni: { descrizione: string; quantita: number; prezzoUnitario: number }[], dataPrestazione?: string) => {
@@ -497,9 +522,10 @@ export default function CentroPrenotazioni() {
             const w = dettaglioPiano;
             let prestazioniDoc = [{ descrizione: w.task, quantita: 1, prezzoUnitario: w.costoPrestazione || 0 }];
             if ((w.costoOrario || 0) > 0 && (w.giorniSettimana || []).length > 0) {
-                const giorniAtt = (w.giorniSettimana || []).map((g: any) => ({ giorno: g.giorno, attivo: true }));
-                const occ = contaOccorrenzeGiorni(String(w.date).slice(0, 10), w.dataFine ? String(w.dataFine).slice(0, 10) : '', giorniAtt);
-                const oreTot = Math.round(((w.duration || 60) / 60) * occ * 100) / 100;
+                const inizio = String(w.date).slice(0, 10);
+                const fine = w.dataFine ? String(w.dataFine).slice(0, 10) : '';
+                const oreTot = Math.round((w.giorniSettimana || []).reduce((s: number, g: any) =>
+                    s + contaOccorrenzeGiorni(inizio, fine, [{ giorno: g.giorno, attivo: true }]) * ((g.minutiPerAccesso || w.duration || 60) / 60), 0) * 100) / 100;
                 if (oreTot > 0) prestazioniDoc = [{ descrizione: w.task, quantita: oreTot, prezzoUnitario: w.costoOrario! }];
             }
             await rigeneraPreventivoDoc(w._id, w.patient?._id, prestazioniDoc, w.date);
@@ -544,7 +570,7 @@ export default function CentroPrenotazioni() {
         setFpTariffarioSel('');
         setFpGiorni(GIORNI_DEFAULT.map(g => {
             const ex = (w.giorniSettimana || []).find((x: any) => x.giorno === g.giorno);
-            return ex ? { ...g, attivo: true, accessiAlGiorno: ex.accessiAlGiorno || 1, minutiPerAccesso: ex.minutiPerAccesso || 60 } : { ...g };
+            return ex ? { ...g, attivo: true, accessiAlGiorno: ex.accessiAlGiorno || 1, minutiPerAccesso: ex.minutiPerAccesso || 60, orario: ex.orario || w.time || '' } : { ...g };
         }));
         const mc = w.macroCategorie || [];
         setFpMacroCats({ infermieristico: mc.includes('infermieristico'), riabilitativo: mc.includes('riabilitativo'), medico_specialistiche: mc.includes('medico_specialistiche') });
@@ -594,7 +620,7 @@ export default function CentroPrenotazioni() {
             }
             setSavingPiano(true);
             try {
-                const giorniAttivi = fpGiorni.filter(g => g.attivo).map(g => ({ giorno: g.giorno, accessiAlGiorno: g.accessiAlGiorno, minutiPerAccesso: g.minutiPerAccesso }));
+                const giorniAttivi = fpGiorni.filter(g => g.attivo).map(g => ({ giorno: g.giorno, accessiAlGiorno: g.accessiAlGiorno, minutiPerAccesso: g.minutiPerAccesso, orario: g.orario || fpTime || undefined }));
                 const allFabbisogniLabels: string[] = [];
                 macroSel.forEach(cat => { const labels = fpFabbisogni[cat].map(f => { const opt = FABBISOGNI_OPTIONS[cat].find(o => o.value === f); return opt ? `${MACRO_CATEGORIE_LABELS[cat].label.split(' ')[1]}: ${opt.label}` : f; }); allFabbisogniLabels.push(...labels); });
                 const payload = {
@@ -631,10 +657,11 @@ export default function CentroPrenotazioni() {
             }
             setSavingPiano(true);
             try {
-                const giorniAttivi = fpGiorni.filter(g => g.attivo).map(g => ({ giorno: g.giorno, accessiAlGiorno: g.accessiAlGiorno, minutiPerAccesso: g.minutiPerAccesso }));
+                const giorniAttivi = fpGiorni.filter(g => g.attivo).map(g => ({ giorno: g.giorno, accessiAlGiorno: g.accessiAlGiorno, minutiPerAccesso: g.minutiPerAccesso, orario: g.orario || fpTime || undefined }));
                 const isOrario = fpCompenso === 'orario' && fpCostoOrario > 0;
-                const oreTotaliPeriodo = Math.round(fpOre * occorrenzePiano * 100) / 100;
-                const payload = { type: fpTipo, categories: fpCats, patient: fpPaz, staff: fpStaff || undefined, task: fpTask, date: fpDate, dataFine: fpFine || undefined, time: fpTime || undefined, duration: fpOre * 60, notes: fpNotes || undefined, giorniSettimana: giorniAttivi.length > 0 ? giorniAttivi : undefined, tipoCompenso: fpCompenso, tariffa: fpCompenso !== 'nessuno' ? fpTariffa : 0, costoPrestazione: fpCosto > 0 ? fpCosto : 0, costoOrario: isOrario ? fpCostoOrario : 0 };
+                const oreTotaliPeriodo = oreTotaliPiano;
+                const durataDefault = giorniAttiviPiano.length > 0 ? (giorniAttiviPiano[0].minutiPerAccesso || 60) : fpOre * 60;
+                const payload = { type: fpTipo, categories: fpCats, patient: fpPaz, staff: fpStaff || undefined, task: fpTask, date: fpDate, dataFine: fpFine || undefined, time: fpTime || undefined, duration: durataDefault, notes: fpNotes || undefined, giorniSettimana: giorniAttivi.length > 0 ? giorniAttivi : undefined, tipoCompenso: fpCompenso, tariffa: fpCompenso !== 'nessuno' ? fpTariffa : 0, costoPrestazione: fpCosto > 0 ? fpCosto : 0, costoOrario: isOrario ? fpCostoOrario : 0 };
                 const planId = editingPiano ? editingPiano._id : (await api.post('/workplan', payload)).data._id;
                 if (editingPiano) await api.patch(`/workplan/${editingPiano._id}`, payload);
                 try {
@@ -850,7 +877,7 @@ export default function CentroPrenotazioni() {
       {/* Header */}
       <div className="tw-flex tw-justify-between tw-items-center tw-flex-wrap tw-gap-4 tw-bg-white tw-rounded-2xl tw-shadow-sm tw-border tw-border-slate-100 tw-p-5 md:tw-p-6">
         <div className="tw-flex tw-items-center tw-gap-4">
-          <div className={`tw-p-3 tw-rounded-xl tw-text-white tw-shadow-sm ${mainTab === 'prelievi' ? 'tw-bg-sky-600' : mainTab === 'esami' ? 'tw-bg-violet-600' : 'tw-bg-emerald-600'}`}>
+          <div className={`tw-p-3 tw-rounded-xl tw-text-white tw-shadow-sm ${mainTab === 'prelievi' ? 'tw-bg-sky-600' : mainTab === 'esami' ? 'tw-bg-violet-600' : 'tw-bg-brand-700'}`}>
             <Calendar size={24}/>
           </div>
           <div>
@@ -862,7 +889,7 @@ export default function CentroPrenotazioni() {
 
       {/* Tab bar principale */}
       <div className="tw-flex tw-gap-1 tw-bg-white tw-rounded-2xl tw-shadow-sm tw-border tw-border-slate-100 tw-p-1.5 tw-w-fit">
-        {(['prelievi', 'esami', 'piani'] as const).map(t => (<button className={`tw-py-2.5 tw-px-5 tw-rounded-xl tw-border-0 tw-cursor-pointer tw-font-semibold tw-text-sm tw-transition-all tw-duration-200 ${mainTab === t ? (t === 'prelievi' ? 'tw-bg-sky-600 tw-text-white tw-shadow-md' : t === 'esami' ? 'tw-bg-violet-600 tw-text-white tw-shadow-md' : 'tw-bg-emerald-600 tw-text-white tw-shadow-md') : 'tw-bg-transparent tw-text-slate-500 hover:tw-bg-slate-50 hover:tw-text-slate-700'}`} key={t} onClick={() => setMainTab(t)}>
+        {(['prelievi', 'esami', 'piani'] as const).map(t => (<button className={`tw-py-2.5 tw-px-5 tw-rounded-xl tw-border-0 tw-cursor-pointer tw-font-semibold tw-text-sm tw-transition-all tw-duration-200 ${mainTab === t ? (t === 'prelievi' ? 'tw-bg-sky-600 tw-text-white tw-shadow-md' : t === 'esami' ? 'tw-bg-violet-600 tw-text-white tw-shadow-md' : 'tw-bg-brand-700 tw-text-white tw-shadow-md') : 'tw-bg-transparent tw-text-slate-500 hover:tw-bg-slate-50 hover:tw-text-slate-700'}`} key={t} onClick={() => setMainTab(t)}>
             {t === 'prelievi' ? '💉 Prelievi' : t === 'esami' ? '🏥 Esami Strumentali' : '📋 Piani Lavorativi'}
           </button>))}
       </div>
@@ -897,11 +924,11 @@ export default function CentroPrenotazioni() {
                 {prelSel.length === 0
                     ? <div className="tw-bg-white tw-rounded-2xl tw-border tw-border-slate-100 tw-shadow-sm tw-p-8 tw-text-center tw-text-slate-400">Nessun prelievo</div>
                     : <div className="tw-flex tw-flex-col tw-gap-2.5">
-                    {prelSel.map(p => (<div className={`tw-bg-white tw-rounded-xl tw-overflow-hidden tw-border tw-border-brand-200 tw-shadow-sm hover:tw-shadow-md tw-transition-shadow ${p.status === 'eseguito' ? 'tw-border-l-4 tw-border-l-emerald-500' : 'tw-border-l-4 tw-border-l-sky-600'}`} key={p._id}>
+                    {prelSel.map(p => (<div className={`tw-bg-white tw-rounded-xl tw-overflow-hidden tw-border tw-border-brand-200 tw-shadow-sm hover:tw-shadow-md tw-transition-shadow ${p.status === 'eseguito' ? 'tw-border-l-4 tw-border-l-brand-500' : 'tw-border-l-4 tw-border-l-sky-600'}`} key={p._id}>
                         <button className="tw-w-full tw-bg-transparent tw-border-0 tw-cursor-pointer tw-py-3 tw-px-3.5 tw-text-left tw-flex tw-justify-between tw-items-center" type="button" onClick={() => setAperto(aperto === p._id ? null : p._id)}>
                           <div>
                             <div className="tw-font-bold tw-text-sm"><User className="tw-inline tw-mr-1" size={14}/>{p.patient?.firstName} {p.patient?.lastName}{p.orario && <span className="tw-ml-2 tw-text-slate-500 tw-font-normal tw-text-xs"><Clock className="tw-inline" size={11}/> {p.orario}</span>}</div>
-                            <div className="tw-text-xs tw-text-slate-500">💉 {p.tipoPrelievo} <span className={`tw-ml-1.5 tw-py-px tw-px-2 tw-rounded-full tw-text-[0.65rem] tw-font-bold ${p.status === 'eseguito' ? 'tw-bg-emerald-50 tw-text-emerald-600' : 'tw-bg-brand-50 tw-text-brand-700'}`}>{p.status === 'eseguito' ? '✅ Eseguito' : '🔵 Pianificato'}</span></div>
+                            <div className="tw-text-xs tw-text-slate-500">💉 {p.tipoPrelievo} <span className={`tw-ml-1.5 tw-py-px tw-px-2 tw-rounded-full tw-text-[0.65rem] tw-font-bold ${p.status === 'eseguito' ? 'tw-bg-brand-50 tw-text-brand-700' : 'tw-bg-brand-50 tw-text-brand-700'}`}>{p.status === 'eseguito' ? '✅ Eseguito' : '🔵 Pianificato'}</span></div>
                           </div>
                           <div className="tw-flex tw-gap-1.5">
                             {puoGestire && <button className="tw-bg-red-50 hover:tw-bg-red-100 tw-border tw-border-red-100 tw-rounded-lg tw-py-1 tw-px-2 tw-cursor-pointer tw-text-red-600 tw-transition-colors" onClick={e => { e.stopPropagation(); eliminaPrelievo(p._id); }}><Trash2 size={14}/></button>}
@@ -931,7 +958,7 @@ export default function CentroPrenotazioni() {
                 setAssMeseP(m => m + 1); }} dots={dotsPrel}/>
               <div>
                 <h3 className="tw-text-sky-600 tw-mb-3 tw-mt-0">Assegnazione — {new Date(assGiornoP + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}</h3>
-                {msgP && <div className="tw-bg-emerald-50 tw-border tw-border-emerald-100 tw-rounded-lg tw-py-2.5 tw-px-3.5 tw-mb-3 tw-text-green-800 tw-font-semibold">{msgP}</div>}
+                {msgP && <div className="tw-bg-brand-50 tw-border tw-border-brand-100 tw-rounded-lg tw-py-2.5 tw-px-3.5 tw-mb-3 tw-text-green-800 tw-font-semibold">{msgP}</div>}
                 <div className="tw-flex tw-gap-2.5 tw-mb-3.5 tw-flex-wrap">
                   <select className="tw-flex-1 tw-min-w-[200px] tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-sky-500/20 focus:tw-border-sky-500" value={opP} onChange={e => setOpP(e.target.value)}>
                     <option value="">Seleziona operatore...</option>
@@ -1021,7 +1048,7 @@ export default function CentroPrenotazioni() {
                 setAssMeseE(m => m + 1); }} dots={dotsEsami}/>
               <div>
                 <h3 className="tw-text-violet-600 tw-mb-3 tw-mt-0">Assegnazione — {new Date(assGiornoE + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}</h3>
-                {msgE && <div className="tw-bg-emerald-50 tw-border tw-border-emerald-100 tw-rounded-lg tw-py-2.5 tw-px-3.5 tw-mb-3 tw-text-green-800 tw-font-semibold">{msgE}</div>}
+                {msgE && <div className="tw-bg-brand-50 tw-border tw-border-brand-100 tw-rounded-lg tw-py-2.5 tw-px-3.5 tw-mb-3 tw-text-green-800 tw-font-semibold">{msgE}</div>}
                 <div className="tw-flex tw-gap-2.5 tw-mb-3.5 tw-flex-wrap">
                   <select className="tw-flex-1 tw-min-w-[200px] tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-violet-500/20 focus:tw-border-violet-500" value={opE} onChange={e => setOpE(e.target.value)}>
                     <option value="">Seleziona operatore...</option>
@@ -1048,20 +1075,20 @@ export default function CentroPrenotazioni() {
 
       {/* ══ TAB PIANI LAVORATIVI ══════════════════════════════════════════════ */}
       {mainTab === 'piani' && (<div>
-          {okPiano && <div className="tw-bg-emerald-50 tw-border tw-border-emerald-100 tw-rounded-lg tw-py-2.5 tw-px-4 tw-mb-3 tw-text-green-800 tw-font-semibold">{okPiano}</div>}
+          {okPiano && <div className="tw-bg-brand-50 tw-border tw-border-brand-100 tw-rounded-lg tw-py-2.5 tw-px-4 tw-mb-3 tw-text-green-800 tw-font-semibold">{okPiano}</div>}
           {errPiano && <div className="tw-bg-red-50 tw-border tw-border-red-100 tw-rounded-lg tw-py-2.5 tw-px-4 tw-mb-3 tw-text-red-600">{errPiano}</div>}
           <div className="tw-flex tw-gap-4 tw-mb-3.5 tw-flex-wrap tw-items-center tw-justify-between">
             <div className="tw-flex tw-gap-1 tw-bg-white tw-rounded-2xl tw-shadow-sm tw-border tw-border-slate-100 tw-p-1.5">
-              {(['tutti', 'prestazionale', 'assistenziale'] as const).map(val => (<button className={`tw-py-1.5 tw-px-2.5 tw-rounded-lg tw-border-0 tw-cursor-pointer tw-font-semibold tw-text-xs tw-transition-colors ${pianoTipo === val ? 'tw-bg-emerald-600 tw-text-white tw-shadow-sm' : 'tw-bg-transparent tw-text-slate-500 hover:tw-bg-slate-50'}`} key={val} onClick={() => setPianoTipo(val)}>
+              {(['tutti', 'prestazionale', 'assistenziale'] as const).map(val => (<button className={`tw-py-1.5 tw-px-2.5 tw-rounded-lg tw-border-0 tw-cursor-pointer tw-font-semibold tw-text-xs tw-transition-colors ${pianoTipo === val ? 'tw-bg-brand-700 tw-text-white tw-shadow-sm' : 'tw-bg-transparent tw-text-slate-500 hover:tw-bg-slate-50'}`} key={val} onClick={() => setPianoTipo(val)}>
                   {val === 'tutti' ? 'Tutti' : val === 'prestazionale' ? 'Prestazionali' : 'Assistenziali'}
                 </button>))}
             </div>
             <div className="tw-flex tw-gap-2 tw-flex-wrap tw-flex-auto tw-justify-end">
               <div className="tw-relative tw-flex-[1_1_120px] tw-max-w-[200px] tw-min-w-[100px]">
                 <Search className="tw-absolute tw-left-3 tw-top-1/2 -tw-translate-y-1/2 tw-text-slate-400" size={14}/>
-                <input className="tw-pl-9 tw-py-2 tw-pr-3 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-w-full tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={searchP} onChange={e => setSearchP(e.target.value)} placeholder="Cerca..."/>
+                <input className="tw-pl-9 tw-py-2 tw-pr-3 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-w-full tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" value={searchP} onChange={e => setSearchP(e.target.value)} placeholder="Cerca..."/>
               </div>
-              {puoGestire && <button className="tw-bg-emerald-600 hover:tw-bg-emerald-700 tw-text-white tw-py-2 tw-px-3.5 tw-rounded-lg tw-border-0 tw-cursor-pointer tw-font-semibold tw-text-sm tw-flex tw-items-center tw-gap-1.5 tw-whitespace-nowrap tw-shadow-sm tw-transition-colors" onClick={() => { setEditingPiano(null); resetFPiano(); setShowFPiano(true); }}><Plus size={14}/> Nuovo</button>}
+              {puoGestire && <button className="tw-bg-brand-700 hover:tw-bg-brand-800 tw-text-white tw-py-2 tw-px-3.5 tw-rounded-lg tw-border-0 tw-cursor-pointer tw-font-semibold tw-text-sm tw-flex tw-items-center tw-gap-1.5 tw-whitespace-nowrap tw-shadow-sm tw-transition-colors" onClick={() => { setEditingPiano(null); resetFPiano(); setShowFPiano(true); }}><Plus size={14}/> Nuovo</button>}
             </div>
           </div>
           {pianiFiltrati.length === 0
@@ -1070,19 +1097,19 @@ export default function CentroPrenotazioni() {
               {pianiFiltrati.map(w => {
                         const allCats = [...PREST_CATS, ...ASSIST_CATS];
                         const labels = (w.categories || []).map(c => allCats.find(x => x.value === c)?.label || c);
-                        return (<div className={`tw-bg-white tw-border tw-border-slate-100 tw-rounded-xl tw-py-3 tw-px-3.5 tw-flex tw-justify-between tw-items-start tw-gap-2 tw-flex-wrap tw-shadow-sm hover:tw-shadow-md tw-transition-shadow ${w.status === 'completed' ? 'tw-border-l-4 tw-border-l-emerald-600' : 'tw-border-l-4 tw-border-l-emerald-500'}`} key={w._id}>
+                        return (<div className={`tw-bg-white tw-border tw-border-slate-100 tw-rounded-xl tw-py-3 tw-px-3.5 tw-flex tw-justify-between tw-items-start tw-gap-2 tw-flex-wrap tw-shadow-sm hover:tw-shadow-md tw-transition-shadow ${w.status === 'completed' ? 'tw-border-l-4 tw-border-l-brand-600' : 'tw-border-l-4 tw-border-l-brand-500'}`} key={w._id}>
                     <div className="tw-flex-1 tw-min-w-[0]">
                       <div className="tw-font-bold tw-text-sm tw-text-slate-900 tw-mb-1 tw-break-words">
                         {w.patient?.firstName ?? '(paziente eliminato)'} {w.patient?.lastName ?? ''}
                         <span className={`tw-ml-1.5 tw-py-px tw-px-1.5 tw-rounded-full tw-text-[0.55rem] tw-font-bold ${w.type === 'prestazionale' ? 'tw-bg-brand-50 tw-text-brand-700' : 'tw-bg-pink-50 tw-text-pink-700'}`}>{w.type === 'prestazionale' ? 'PREST' : 'ASS'}</span>
-                        <span className={`tw-ml-1 tw-py-px tw-px-1.5 tw-rounded-full tw-text-[0.55rem] tw-font-bold tw-text-emerald-700 ${w.status === 'completed' ? 'tw-bg-emerald-50' : 'tw-bg-emerald-100'}`}>{w.status === 'completed' ? '✅' : '🟢'}</span>
+                        <span className={`tw-ml-1 tw-py-px tw-px-1.5 tw-rounded-full tw-text-[0.55rem] tw-font-bold tw-text-brand-800 ${w.status === 'completed' ? 'tw-bg-brand-50' : 'tw-bg-brand-100'}`}>{w.status === 'completed' ? '✅' : '🟢'}</span>
                       </div>
                       <div className="tw-text-xs tw-text-slate-600">👤 {w.staff?.firstName} {w.staff?.lastName} — {w.staff?.role}</div>
                       <div className="tw-text-xs tw-text-slate-500 tw-break-words">📋 {w.task}{labels.length > 0 && <span className="tw-text-slate-400"> · {labels.join(', ')}</span>}</div>
                       <div className="tw-text-[0.7rem] tw-text-slate-400 tw-mt-1"><Calendar className="tw-inline tw-mr-1" size={10}/>{new Date(w.date).toLocaleDateString('it-IT')}{w.dataFine && ` → ${new Date(w.dataFine).toLocaleDateString('it-IT')}`}</div>
                     </div>
                     <div className="tw-flex tw-gap-1 tw-flex-shrink-0 tw-flex-wrap">
-                      <button className="tw-bg-emerald-50 hover:tw-bg-emerald-100 tw-border tw-border-emerald-100 tw-rounded-lg tw-py-1.5 tw-px-2 tw-cursor-pointer tw-text-emerald-600 tw-text-[0.7rem] tw-flex tw-items-center tw-gap-1 tw-transition-colors" onClick={() => setDettaglioPiano(w)}><Eye size={12}/> Dettaglio</button>
+                      <button className="tw-bg-brand-50 hover:tw-bg-brand-100 tw-border tw-border-brand-100 tw-rounded-lg tw-py-1.5 tw-px-2 tw-cursor-pointer tw-text-brand-700 tw-text-[0.7rem] tw-flex tw-items-center tw-gap-1 tw-transition-colors" onClick={() => setDettaglioPiano(w)}><Eye size={12}/> Dettaglio</button>
                       {puoGestire && <button className="tw-bg-amber-50 hover:tw-bg-amber-100 tw-border tw-border-amber-100 tw-rounded-lg tw-py-1.5 tw-px-2 tw-cursor-pointer tw-text-amber-600 tw-text-[0.7rem] tw-flex tw-items-center tw-gap-1 tw-transition-colors" onClick={() => apriModificaPiano(w)}><Pencil size={12}/> Modifica</button>}
                       <button className="tw-bg-sky-50 hover:tw-bg-sky-100 tw-border tw-border-sky-100 tw-rounded-lg tw-py-1.5 tw-px-2 tw-cursor-pointer tw-text-sky-600 tw-text-[0.7rem] tw-flex tw-items-center tw-gap-1 tw-transition-colors" onClick={() => copiaLink(w._id)}>{copiedId === w._id ? <CheckCircle size={12}/> : <Copy size={12}/>}</button>
                       {puoGestire && <button className="tw-bg-red-50 hover:tw-bg-red-100 tw-border tw-border-red-100 tw-rounded-lg tw-py-1.5 tw-px-2 tw-cursor-pointer tw-text-red-600 tw-transition-colors" onClick={() => eliminaPiano(w._id)}><Trash2 size={12}/></button>}
@@ -1144,17 +1171,21 @@ export default function CentroPrenotazioni() {
       {showFPiano && puoGestire && (<div className="piano-fullscreen tw-fixed tw-inset-0 tw-bg-slate-50 tw-z-[1000] tw-overflow-y-auto">
           <div className="piano-fullscreen-inner tw-max-w-[1200px] tw-w-full tw-mx-auto tw-p-6 md:tw-p-8 tw-min-h-screen tw-box-border">
             <div className="tw-flex tw-justify-between tw-items-center tw-mb-6 tw-bg-white tw-rounded-2xl tw-shadow-sm tw-border tw-border-slate-100 tw-p-5">
-              <h3 className="tw-m-0 tw-text-emerald-600 tw-flex tw-items-center tw-gap-2 tw-font-bold tw-text-lg"><ClipboardList size={22}/>{editingPiano ? 'Modifica Incarico' : 'Nuovo Incarico'}</h3>
+              <h3 className="tw-m-0 tw-text-brand-700 tw-flex tw-items-center tw-gap-2 tw-font-bold tw-text-lg"><ClipboardList size={22}/>{editingPiano ? 'Modifica Incarico' : 'Nuovo Incarico'}</h3>
               <button className="tw-bg-transparent tw-border-0 tw-cursor-pointer tw-text-slate-500 hover:tw-text-slate-700 tw-transition-colors" onClick={chiudiFormPiano}><X size={22}/></button>
             </div>
             <form onSubmit={creaPiano}>
               <div className="tw-grid tw-gap-4">
+                <SezioneIncarico n={1} titolo="Tipo di incarico" hint="Prestazionale: prestazioni singole o ricorrenti (infermieristiche, riabilitative, mediche). Assistenziale: assistenza a ore (OSS, igiene, compagnia).">
                 {/* Tipo */}
-                <div className="tw-flex tw-gap-1 tw-bg-white tw-rounded-2xl tw-shadow-sm tw-border tw-border-slate-100 tw-p-1.5">
-                  {(['prestazionale', 'assistenziale'] as const).map(t => (<button className={`tw-flex-1 tw-py-2 tw-px-3 tw-rounded-xl tw-border-0 tw-cursor-pointer tw-font-semibold tw-text-sm tw-transition-all ${fpTipo === t ? 'tw-bg-emerald-600 tw-text-white tw-shadow-sm' : 'tw-bg-transparent tw-text-slate-500 hover:tw-bg-slate-50'}`} key={t} type="button" onClick={() => { setFpTipo(t); setFpCats([]); setFpMacroCats({ infermieristico: false, riabilitativo: false, medico_specialistiche: false }); setFpFabbisogni({ infermieristico: [], riabilitativo: [], medico_specialistiche: [] }); setFpStaffPerCat({ infermieristico: '', riabilitativo: '', medico_specialistiche: '' }); }}>
+                <div className="tw-flex tw-gap-1 tw-bg-slate-50 tw-rounded-2xl tw-border tw-border-slate-100 tw-p-1.5">
+                  {(['prestazionale', 'assistenziale'] as const).map(t => (<button className={`tw-flex-1 tw-py-2 tw-px-3 tw-rounded-xl tw-border-0 tw-cursor-pointer tw-font-semibold tw-text-sm tw-transition-all ${fpTipo === t ? 'tw-bg-brand-700 tw-text-white tw-shadow-sm' : 'tw-bg-transparent tw-text-slate-500 hover:tw-bg-slate-100'}`} key={t} type="button" onClick={() => { setFpTipo(t); setFpCats([]); setFpMacroCats({ infermieristico: false, riabilitativo: false, medico_specialistiche: false }); setFpFabbisogni({ infermieristico: [], riabilitativo: [], medico_specialistiche: [] }); setFpStaffPerCat({ infermieristico: '', riabilitativo: '', medico_specialistiche: '' }); }}>
                       {t === 'prestazionale' ? '🩺 Prestazionale' : '🤝 Assistenziale'}
                     </button>))}
                 </div>
+                </SezioneIncarico>
+
+                <SezioneIncarico n={2} titolo="Cosa serve" hint="Categorie, fabbisogni e attività da svolgere">
                 {/* Macro-categorie e fabbisogni — Prestazionale */}
                 {fpTipo === 'prestazionale' && (<div className="tw-border-t tw-border-slate-200 tw-pt-3 tw-mt-1">
                     <div className="tw-font-bold tw-text-sm tw-text-slate-800 tw-mb-2">🩺 Categorie assistenziali * (seleziona una o più)</div>
@@ -1217,10 +1248,8 @@ export default function CentroPrenotazioni() {
                 })}
                     </div>
                   </div>)}
-                <label className="tw-font-semibold tw-text-sm">Paziente *<RicercaSelect opzioni={opzioniPazienti} value={fpPaz} onChange={setFpPaz} placeholder="Scrivi il nome del paziente…"/></label>
-                <label className="tw-font-semibold tw-text-sm">Operatore (opzionale)<RicercaSelect opzioni={opzioniStaff} value={fpStaff} onChange={setFpStaff} placeholder="Scrivi il nome dell'operatore…"/></label>
                 {(fpTipo === 'prestazionale' || fpTipo === 'assistenziale') && (<label className="tw-font-semibold tw-text-sm">Prestazione dal tariffario
-                    <select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={fpTariffarioSel} onChange={e => {
+                    <select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" value={fpTariffarioSel} onChange={e => {
                     const id = e.target.value;
                     setFpTariffarioSel(id);
                     const voce = tariffario.find(v => v._id === id);
@@ -1244,55 +1273,96 @@ export default function CentroPrenotazioni() {
                 })}
                     </select>
                   </label>)}
-                <label className="tw-font-semibold tw-text-sm">Attività *<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={fpTask} onChange={e => setFpTask(e.target.value)} placeholder="Es. Assistenza domiciliare..."/></label>
+                <label className="tw-font-semibold tw-text-sm">Attività *<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" value={fpTask} onChange={e => setFpTask(e.target.value)} placeholder="Es. Assistenza domiciliare..."/></label>
+                </SezioneIncarico>
+
+                <SezioneIncarico n={3} titolo="Chi — paziente e operatore" hint="L'operatore è opzionale: si può assegnare anche dopo">
+                <label className="tw-font-semibold tw-text-sm">Paziente *<RicercaSelect opzioni={opzioniPazienti} value={fpPaz} onChange={setFpPaz} placeholder="Scrivi il nome del paziente…"/></label>
+                <label className="tw-font-semibold tw-text-sm">Operatore (opzionale)<RicercaSelect opzioni={opzioniStaff} value={fpStaff} onChange={setFpStaff} placeholder="Scrivi il nome dell'operatore…"/></label>
+                </SezioneIncarico>
+
+                <SezioneIncarico n={4} titolo="Quando — periodo e orari" hint="Attiva i giorni della settimana: ogni giorno può avere orario e durata diversi">
+                <div className={`tw-grid tw-gap-3 ${fpTipo === 'assistenziale' ? 'tw-grid-cols-2 md:tw-grid-cols-4' : 'tw-grid-cols-3'}`}>
+                  <label className="tw-font-semibold tw-text-sm">Data inizio *<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" type="date" value={fpDate} onChange={e => setFpDate(e.target.value)}/></label>
+                  <label className="tw-font-semibold tw-text-sm">Data fine<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" type="date" value={fpFine} onChange={e => setFpFine(e.target.value)}/></label>
+                  <label className="tw-font-semibold tw-text-sm">Orario predefinito<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" type="time" value={fpTime} onChange={e => setFpTime(e.target.value)}/></label>
+                  {fpTipo === 'assistenziale' && <label className="tw-font-semibold tw-text-sm">Ore predefinite<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" type="number" min={0.5} step={0.5} value={fpOre} onChange={e => setFpOre(Math.max(0.5, Number(e.target.value)))}/></label>}
+                </div>
+                {/* Giorni settimana con orari distinti */}
+                <div>
+                  <label className="tw-font-semibold tw-text-sm tw-block tw-mb-2">Giorni e orari della settimana</label>
+                  <div className="tw-grid tw-gap-1.5">
+                    {fpGiorni.map((g, i) => (<div className={`tw-flex tw-items-center tw-gap-3 tw-flex-wrap tw-rounded-lg tw-border tw-py-2 tw-px-3 tw-transition-colors ${g.attivo ? 'tw-border-brand-300 tw-bg-brand-50' : 'tw-border-slate-200 tw-bg-white'}`} key={g.giorno}>
+                        <label className="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer tw-m-0 tw-min-w-[64px]">
+                          <input type="checkbox" checked={g.attivo} onChange={() => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, attivo: !x.attivo, orario: x.orario || fpTime, minutiPerAccesso: !x.attivo && (x.minutiPerAccesso || 60) === 60 && fpOre !== 1 ? Math.round(fpOre * 60) : x.minutiPerAccesso } : x))} className="tw-w-4 tw-h-4 tw-cursor-pointer"/>
+                          <span className={`tw-text-sm ${g.attivo ? 'tw-font-bold tw-text-brand-800' : 'tw-text-slate-500'}`}>{g.label}</span>
+                        </label>
+                        {g.attivo && (<>
+                          <label className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-slate-600 tw-m-0">🕐
+                            <input type="time" value={g.orario} onChange={e => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, orario: e.target.value } : x))} className="tw-py-1 tw-px-1.5 tw-rounded-md tw-border tw-border-slate-300 tw-text-xs tw-bg-white"/>
+                          </label>
+                          {fpTipo === 'assistenziale' ? (
+                            <label className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-slate-600 tw-m-0">⏱
+                              <input type="number" min={0.5} step={0.5} max={24} value={(g.minutiPerAccesso || 60) / 60} onChange={e => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, minutiPerAccesso: Math.round((parseFloat(e.target.value) || 1) * 60) } : x))} className="tw-w-14 tw-py-1 tw-px-1.5 tw-rounded-md tw-border tw-border-slate-300 tw-text-xs tw-bg-white"/>
+                              h/accesso
+                            </label>
+                          ) : (
+                            <label className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-slate-600 tw-m-0">accessi/giorno:
+                              <input type="number" min={1} max={10} value={g.accessiAlGiorno} onChange={e => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, accessiAlGiorno: Math.max(1, parseInt(e.target.value) || 1) } : x))} className="tw-w-14 tw-py-1 tw-px-1.5 tw-rounded-md tw-border tw-border-slate-300 tw-text-xs tw-bg-white"/>
+                            </label>
+                          )}
+                          {(occSingoloGiorno.get(g.giorno) || 0) > 0 && <span className="tw-text-[0.65rem] tw-text-slate-400">×{occSingoloGiorno.get(g.giorno)} volte nel periodo</span>}
+                        </>)}
+                      </div>))}
+                  </div>
+                  {giorniAttiviPiano.length > 0 && fpDate && (
+                    <div className="tw-mt-2 tw-text-xs tw-text-slate-500">
+                      📅 {accessiPiano} accessi totali nel periodo{fpTipo === 'assistenziale' ? ` · ${oreTotaliPiano} h` : ''}{!fpFine && ' (fine non impostata: conteggio su 7 giorni)'}
+                    </div>
+                  )}
+                </div>
+                </SezioneIncarico>
+
+                <SezioneIncarico n={5} titolo="Costi e compenso" hint="Costo addebitato al paziente e compenso dovuto all'operatore">
                 {fpTipo === 'assistenziale' && fpCompenso === 'orario' ? (
                   <div className="tw-grid tw-grid-cols-2 tw-gap-3">
                     <label className="tw-font-semibold tw-text-sm">Costo paziente (€/ora)
-                      <input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" type="number" min={0} step={0.5} value={fpCostoOrario} onChange={e => setFpCostoOrario(Number(e.target.value))} placeholder="0.00"/>
+                      <input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" type="number" min={0} step={0.5} value={fpCostoOrario} onChange={e => setFpCostoOrario(Number(e.target.value))} placeholder="0.00"/>
                     </label>
                     <label className="tw-font-semibold tw-text-sm">Totale costo paziente (€)
                       <input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-slate-100 tw-shadow-sm" type="number" min={0} step={0.01} value={fpCosto} readOnly placeholder="0.00"/>
-                      <span className="tw-text-xs tw-text-slate-400 tw-font-normal">{fpOre}h × {occorrenzePiano} accessi nel periodo × €{fpCostoOrario.toFixed(2)}/h</span>
+                      <span className="tw-text-xs tw-text-slate-400 tw-font-normal">{oreTotaliPiano}h totali nel periodo × €{fpCostoOrario.toFixed(2)}/h</span>
                     </label>
                   </div>
                 ) : (
                   <label className="tw-font-semibold tw-text-sm">Costo prestazione al paziente (€)
-                    <input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" type="number" min={0} step={0.5} value={fpCosto} onChange={e => setFpCosto(Number(e.target.value))} placeholder="0.00"/>
+                    <input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" type="number" min={0} step={0.5} value={fpCosto} onChange={e => setFpCosto(Number(e.target.value))} placeholder="0.00"/>
                     <span className="tw-text-xs tw-text-slate-400 tw-font-normal">Precompilato dal tariffario, modificabile liberamente</span>
                   </label>
                 )}
-                <div className={`tw-grid tw-gap-3 ${fpTipo === 'assistenziale' ? 'tw-grid-cols-4' : 'tw-grid-cols-3'}`}>
-                  <label className="tw-font-semibold tw-text-sm">Data inizio *<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" type="date" value={fpDate} onChange={e => setFpDate(e.target.value)}/></label>
-                  <label className="tw-font-semibold tw-text-sm">Data fine<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" type="date" value={fpFine} onChange={e => setFpFine(e.target.value)}/></label>
-                  <label className="tw-font-semibold tw-text-sm">Orario<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" type="time" value={fpTime} onChange={e => setFpTime(e.target.value)}/></label>
-                  {fpTipo === 'assistenziale' && <label className="tw-font-semibold tw-text-sm">N. ore *<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" type="number" min={0.5} step={0.5} value={fpOre} onChange={e => setFpOre(Math.max(0.5, Number(e.target.value)))}/></label>}
-                </div>
-                {/* Giorni settimana */}
-                <div>
-                  <label className="tw-font-semibold tw-text-sm tw-block tw-mb-2">Giorni ricorrenti</label>
-                  <div className="tw-flex tw-gap-1.5 tw-flex-wrap">
-                    {fpGiorni.map((g, i) => (<button className={`tw-py-1.5 tw-px-2.5 tw-rounded-lg tw-cursor-pointer tw-font-semibold tw-text-xs tw-transition-all ${g.attivo ? 'tw-border-2 tw-border-emerald-600 tw-bg-emerald-50 tw-text-emerald-600 tw-shadow-sm' : 'tw-border-2 tw-border-slate-300 tw-bg-white tw-text-slate-700 hover:tw-bg-slate-50'}`} key={g.giorno} type="button" onClick={() => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, attivo: !x.attivo } : x))}>{g.label}</button>))}
-                  </div>
-                </div>
                 {/* Compenso */}
                 <div className="tw-grid tw-grid-cols-2 tw-gap-3">
-                  <label className="tw-font-semibold tw-text-sm">Tipo compenso<select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={fpCompenso} onChange={e => setFpCompenso(e.target.value as any)}><option value="nessuno">Nessuno</option><option value="orario">Orario (€/h)</option><option value="fisso">Fisso (€/accesso)</option></select></label>
-                  {fpCompenso !== 'nessuno' && <label className="tw-font-semibold tw-text-sm">{fpCompenso === 'orario' ? 'Tariffa operatore (€/h)' : 'Tariffa (€)'}<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" type="number" value={fpTariffa} onChange={e => setFpTariffa(Number(e.target.value))} min={0} step={0.5}/></label>}
+                  <label className="tw-font-semibold tw-text-sm">Tipo compenso<select className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" value={fpCompenso} onChange={e => setFpCompenso(e.target.value as any)}><option value="nessuno">Nessuno</option><option value="orario">Orario (€/h)</option><option value="fisso">Fisso (€/accesso)</option></select></label>
+                  {fpCompenso !== 'nessuno' && <label className="tw-font-semibold tw-text-sm">{fpCompenso === 'orario' ? 'Tariffa operatore (€/h)' : 'Tariffa (€)'}<input className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" type="number" value={fpTariffa} onChange={e => setFpTariffa(Number(e.target.value))} min={0} step={0.5}/></label>}
                 </div>
                 {fpCompenso !== 'nessuno' && (
-                  <div className="tw-rounded-lg tw-border tw-border-emerald-200 tw-bg-emerald-50 tw-p-3 tw-text-sm tw-space-y-1">
+                  <div className="tw-rounded-lg tw-border tw-border-brand-200 tw-bg-brand-50 tw-p-3 tw-text-sm tw-space-y-1">
                     <div>👤 <strong>Totale a operatore:</strong> €{compensoTotalePiano.toFixed(2)}
                       <span className="tw-text-xs tw-text-slate-500"> {fpCompenso === 'orario' ? `(${oreTotaliPiano}h totali × €${fpTariffa.toFixed(2)}/h)` : `(${accessiPiano} accessi × €${fpTariffa.toFixed(2)})`}</span>
                     </div>
                     {fpCosto > 0 && <div>💰 <strong>Totale costo al paziente:</strong> €{fpCosto.toFixed(2)}</div>}
-                    {fpCosto > 0 && <div className={(fpCosto - compensoTotalePiano) >= 0 ? 'tw-text-emerald-700' : 'tw-text-red-600'}>📊 <strong>Margine stimato:</strong> €{(fpCosto - compensoTotalePiano).toFixed(2)}</div>}
+                    {fpCosto > 0 && <div className={(fpCosto - compensoTotalePiano) >= 0 ? 'tw-text-brand-800' : 'tw-text-red-600'}>📊 <strong>Margine stimato:</strong> €{(fpCosto - compensoTotalePiano).toFixed(2)}</div>}
                   </div>
                 )}
-                <label className="tw-font-semibold tw-text-sm">Note<textarea className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm tw-resize-y focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-emerald-500/20 focus:tw-border-emerald-500" value={fpNotes} onChange={e => setFpNotes(e.target.value)} rows={2}/></label>
+                </SezioneIncarico>
+
+                <SezioneIncarico n={6} titolo="Note">
+                <label className="tw-font-semibold tw-text-sm">Note<textarea className="tw-block tw-w-full tw-mt-1 tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-text-sm tw-bg-white tw-shadow-sm tw-resize-y focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-brand-500/20 focus:tw-border-brand-500" value={fpNotes} onChange={e => setFpNotes(e.target.value)} rows={2}/></label>
+                </SezioneIncarico>
               </div>
               <div className="tw-flex tw-gap-2.5 tw-mt-6 tw-justify-end">
                 <button className="tw-py-2.5 tw-px-5 tw-rounded-lg tw-border tw-border-slate-200 tw-bg-white tw-cursor-pointer tw-text-slate-700 tw-font-semibold hover:tw-bg-slate-50 tw-transition-colors" type="button" onClick={chiudiFormPiano}>Annulla</button>
-                <button className="tw-py-2.5 tw-px-6 tw-rounded-lg tw-bg-emerald-600 hover:tw-bg-emerald-700 tw-text-white tw-border-0 tw-cursor-pointer tw-font-bold tw-flex tw-items-center tw-gap-2 tw-shadow-sm tw-transition-colors" type="submit" disabled={savingPiano}>{savingPiano ? '...' : <><CheckCircle size={16}/>{editingPiano ? 'Salva e rigenera preventivo' : 'Crea Incarico'}</>}</button>
+                <button className="tw-py-2.5 tw-px-6 tw-rounded-lg tw-bg-brand-700 hover:tw-bg-brand-800 tw-text-white tw-border-0 tw-cursor-pointer tw-font-bold tw-flex tw-items-center tw-gap-2 tw-shadow-sm tw-transition-colors" type="submit" disabled={savingPiano}>{savingPiano ? '...' : <><CheckCircle size={16}/>{editingPiano ? 'Salva e rigenera preventivo' : 'Crea Incarico'}</>}</button>
               </div>
             </form>
           </div>
@@ -1302,7 +1372,7 @@ export default function CentroPrenotazioni() {
       {dettaglioPiano && (<div className="modal-overlay tw-fixed tw-inset-0 tw-bg-black/50 tw-backdrop-blur-sm tw-flex tw-items-start tw-justify-center tw-z-[1050] tw-py-10 tw-px-4 tw-overflow-y-auto" onClick={() => setDettaglioPiano(null)}>
           <div className="modal-content tw-max-w-[560px] tw-w-full tw-bg-white tw-rounded-2xl tw-shadow-2xl tw-p-6 tw-max-h-[calc(100vh_-_80px)] tw-overflow-y-auto tw-box-border" onClick={e => e.stopPropagation()}>
             <div className="tw-flex tw-justify-between tw-items-center tw-mb-4">
-              <h3 className="tw-m-0 tw-text-emerald-600 tw-flex tw-items-center tw-gap-2 tw-font-bold tw-text-lg"><ClipboardList size={20}/>Dettaglio piano</h3>
+              <h3 className="tw-m-0 tw-text-brand-700 tw-flex tw-items-center tw-gap-2 tw-font-bold tw-text-lg"><ClipboardList size={20}/>Dettaglio piano</h3>
               <button className="tw-bg-transparent tw-border-0 tw-cursor-pointer tw-text-slate-500 hover:tw-text-slate-700" onClick={() => setDettaglioPiano(null)}><X size={22}/></button>
             </div>
             <div className="tw-grid tw-gap-2 tw-text-sm">
@@ -1312,7 +1382,7 @@ export default function CentroPrenotazioni() {
               {(dettaglioPiano.categories || []).length > 0 && <div><strong>Categorie/fabbisogni:</strong> {(dettaglioPiano.categories || []).join(', ')}</div>}
               <div><strong>Operatore:</strong> {dettaglioPiano.staff?.firstName ? `${dettaglioPiano.staff.firstName} ${dettaglioPiano.staff.lastName} — ${dettaglioPiano.staff.role || ''}` : 'Da assegnare'}</div>
               <div><strong>Periodo:</strong> {new Date(dettaglioPiano.date).toLocaleDateString('it-IT')}{dettaglioPiano.dataFine ? ` → ${new Date(dettaglioPiano.dataFine).toLocaleDateString('it-IT')}` : ''}{dettaglioPiano.time ? ` · ore ${dettaglioPiano.time}` : ''}{dettaglioPiano.duration ? ` · ${formatOreMinuti(dettaglioPiano.duration)}` : ''}</div>
-              {(dettaglioPiano.giorniSettimana || []).length > 0 && <div><strong>Giorni ricorrenti:</strong> {(dettaglioPiano.giorniSettimana || []).map((g: any) => GIORNI_SETT[(g.giorno + 6) % 7]).join(', ')}</div>}
+              {(dettaglioPiano.giorniSettimana || []).length > 0 && <div><strong>Giorni ricorrenti:</strong> {(dettaglioPiano.giorniSettimana || []).map((g: any) => `${GIORNI_SETT[(g.giorno + 6) % 7]}${g.orario || dettaglioPiano.time ? ` ${g.orario || dettaglioPiano.time}` : ''}${dettaglioPiano.type === 'assistenziale' && g.minutiPerAccesso ? ` (${formatOreMinuti(g.minutiPerAccesso)})` : ''}`).join(' · ')}</div>}
               <div><strong>Costo paziente:</strong> €{(dettaglioPiano.costoPrestazione || 0).toFixed(2)}</div>
               {dettaglioPiano.tipoCompenso && dettaglioPiano.tipoCompenso !== 'nessuno' && <div><strong>Compenso operatore:</strong> {dettaglioPiano.tipoCompenso} — €{(dettaglioPiano.tariffa || 0).toFixed(2)}</div>}
               {dettaglioPiano.notes && <div><strong>Note:</strong> {dettaglioPiano.notes}</div>}
@@ -1330,7 +1400,7 @@ export default function CentroPrenotazioni() {
                 <button type="button" onClick={() => scaricaRegistroPiano(false)} disabled={regBusy} className="tw-py-2 tw-px-3 tw-rounded-lg tw-border-0 tw-bg-sky-600 hover:tw-bg-sky-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-text-sm disabled:tw-opacity-50">
                   {regBusy ? '⏳…' : '👁️ Apri PDF'}
                 </button>
-                <button type="button" onClick={() => scaricaRegistroPiano(true)} disabled={regBusy} className="tw-py-2 tw-px-3 tw-rounded-lg tw-border-0 tw-bg-emerald-600 hover:tw-bg-emerald-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-text-sm disabled:tw-opacity-50">
+                <button type="button" onClick={() => scaricaRegistroPiano(true)} disabled={regBusy} className="tw-py-2 tw-px-3 tw-rounded-lg tw-border-0 tw-bg-brand-700 hover:tw-bg-brand-800 tw-text-white tw-cursor-pointer tw-font-semibold tw-text-sm disabled:tw-opacity-50">
                   🖨️ Stampa
                 </button>
               </div>
@@ -1346,7 +1416,7 @@ export default function CentroPrenotazioni() {
               <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border tw-border-slate-200 tw-bg-white tw-cursor-pointer tw-text-slate-700 tw-font-semibold hover:tw-bg-slate-50" onClick={() => setDettaglioPiano(null)}>Chiudi</button>
               <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border tw-border-sky-200 tw-bg-sky-50 tw-cursor-pointer tw-text-sky-700 tw-font-semibold hover:tw-bg-sky-100 tw-flex tw-items-center tw-gap-1.5" onClick={() => copiaLink(dettaglioPiano._id)}>{copiedId === dettaglioPiano._id ? <CheckCircle size={14}/> : <Copy size={14}/>} Copia link</button>
               {puoGestire && <>
-                <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border-0 tw-bg-emerald-600 hover:tw-bg-emerald-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-flex tw-items-center tw-gap-1.5" onClick={() => condividiLinkWhatsApp(dettaglioPiano._id)} title="Apre WhatsApp verso l'operatore con il link di registrazione accessi (senza login)"><Send size={14}/> WhatsApp</button>
+                <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border-0 tw-bg-brand-700 hover:tw-bg-brand-800 tw-text-white tw-cursor-pointer tw-font-semibold tw-flex tw-items-center tw-gap-1.5" onClick={() => condividiLinkWhatsApp(dettaglioPiano._id)} title="Apre WhatsApp verso l'operatore con il link di registrazione accessi (senza login)"><Send size={14}/> WhatsApp</button>
                 <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border-0 tw-bg-brand-700 hover:tw-bg-brand-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-flex tw-items-center tw-gap-1.5" onClick={() => condividiLinkEmail(dettaglioPiano._id)} title="Invia il link di registrazione accessi via email all'operatore"><Mail size={14}/> Email</button>
               </>}
               {puoGestire && <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border-0 tw-bg-violet-600 hover:tw-bg-violet-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-flex tw-items-center tw-gap-1.5" onClick={rigeneraPreventivoDaDettaglio} disabled={rigenerandoDoc}><FileText size={14}/>{rigenerandoDoc ? '...' : 'Rigenera preventivo'}</button>}
@@ -1403,7 +1473,7 @@ export default function CentroPrenotazioni() {
                 <div className="tw-flex tw-gap-2.5 tw-justify-end tw-flex-wrap">
                   <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border tw-border-slate-200 tw-bg-white tw-cursor-pointer tw-text-slate-700 tw-font-semibold hover:tw-bg-slate-50 tw-transition-colors" onClick={() => { setPendingDoc(null); setDocCreato(null); }}>Chiudi</button>
                   <button className="tw-py-2.5 tw-px-5 tw-rounded-lg tw-bg-brand-700 hover:tw-bg-brand-700 tw-text-white tw-border-0 tw-cursor-pointer tw-font-bold tw-shadow-sm tw-transition-colors tw-flex tw-items-center tw-gap-2" onClick={() => scaricaDocumentoPDF(docCreato)}><Download size={16} /> Scarica PDF</button>
-                  <button className="tw-py-2.5 tw-px-5 tw-rounded-lg tw-bg-emerald-600 hover:tw-bg-emerald-700 tw-text-white tw-border-0 tw-cursor-pointer tw-font-bold tw-shadow-sm tw-transition-colors tw-flex tw-items-center tw-gap-2" onClick={() => apriInvioEmail(docCreato)}><Mail size={16} /> Invia via email</button>
+                  <button className="tw-py-2.5 tw-px-5 tw-rounded-lg tw-bg-brand-700 hover:tw-bg-brand-800 tw-text-white tw-border-0 tw-cursor-pointer tw-font-bold tw-shadow-sm tw-transition-colors tw-flex tw-items-center tw-gap-2" onClick={() => apriInvioEmail(docCreato)}><Mail size={16} /> Invia via email</button>
                 </div>
               </>)}
           </div>
@@ -1425,7 +1495,7 @@ export default function CentroPrenotazioni() {
               </div>
               <div className="tw-flex tw-gap-2.5 tw-justify-end">
                 <button type="button" className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border tw-border-slate-200 tw-bg-white tw-cursor-pointer tw-text-slate-700 tw-font-semibold hover:tw-bg-slate-50" onClick={chiudiInvioEmail}>Annulla</button>
-                <button type="submit" disabled={emailSending} className="tw-py-2.5 tw-px-5 tw-rounded-lg tw-bg-emerald-600 hover:tw-bg-emerald-700 tw-text-white tw-border-0 tw-cursor-pointer tw-font-bold">{emailSending ? 'Invio...' : 'Invia'}</button>
+                <button type="submit" disabled={emailSending} className="tw-py-2.5 tw-px-5 tw-rounded-lg tw-bg-brand-700 hover:tw-bg-brand-800 tw-text-white tw-border-0 tw-cursor-pointer tw-font-bold">{emailSending ? 'Invio...' : 'Invia'}</button>
               </div>
             </form>
           </div>

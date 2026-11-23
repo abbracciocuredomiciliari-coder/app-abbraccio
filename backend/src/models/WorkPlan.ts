@@ -4,6 +4,7 @@ export interface IGiornoSettimana {
   giorno: 0 | 1 | 2 | 3 | 4 | 5 | 6; // 0=Dom, 1=Lun, ..., 6=Sab
   accessiAlGiorno?: number;       // per prestazionale: quanti accessi quel giorno
   minutiPerAccesso?: number;      // per assistenziale: minuti per accesso
+  orario?: string;                // "HH:mm" — orario specifico del giorno (default = piano.time)
 }
 
 export interface IPrestazione {
@@ -87,6 +88,7 @@ const workPlanSchema = new Schema<IWorkPlan>(
       giorno: { type: Number, required: true, min: 0, max: 6 },
       accessiAlGiorno: { type: Number, default: 1 },
       minutiPerAccesso: { type: Number, default: 60 },
+      orario: { type: String, trim: true },
     }],
     task: { type: String, required: true, trim: true },
     notes: { type: String, trim: true },
