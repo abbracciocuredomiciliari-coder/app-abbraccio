@@ -5,6 +5,7 @@ import { authenticateToken } from '../middleware/auth';
 import { authorizeRole } from '../middleware/roles';
 import { auditLog } from '../middleware/audit';
 import { encrypt, hashForSearch } from '../utils/encryption';
+import { calcolaCodiceFiscale } from '../utils/codiceFiscale';
 
 const router = Router();
 
@@ -90,8 +91,23 @@ router.post('/', authorizeRole('admin', 'coordinator'), auditLog('patients', 'CR
   if (!firstName?.trim() || !lastName?.trim() || !birthDate || !address?.trim() || !assistanceNeeds?.trim()) {
     return res.status(400).json({ message: 'I campi firstName, lastName, birthDate, address e assistanceNeeds sono obbligatori' });
   }
-  if (!req.body.contactPhone?.trim() || !req.body.email?.trim() || !codiceFiscale?.trim()) {
-    return res.status(400).json({ message: 'I campi contactPhone, email e codiceFiscale sono obbligatori' });
+  if (!req.body.contactPhone?.trim() || !req.body.email?.trim()) {
+    return res.status(400).json({ message: 'I campi contactPhone ed email sono obbligatori' });
+  }
+
+  // CF: se non fornito, prova a calcolarlo dai dati di nascita
+  let cfFinale = codiceFiscale?.trim().toUpperCase() || '';
+  let cfCalcolato = false;
+  if (!cfFinale) {
+    const r = calcolaCodiceFiscale({
+      nome: firstName, cognome: lastName, nascita: birthDate,
+      sesso: req.body.sesso, comune: req.body.luogoNascita,
+      provincia: req.body.provinciaNascita, statoEstero: req.body.statoNascita,
+    });
+    if (r.codice) { cfFinale = r.codice; cfCalcolato = true; }
+  }
+  if (!cfFinale) {
+    return res.status(400).json({ message: 'Codice fiscale mancante: inserirlo a mano oppure compilare sesso e luogo/stato di nascita per calcolarlo' });
   }
 
   try {
@@ -103,7 +119,13 @@ router.post('/', authorizeRole('admin', 'coordinator'), auditLog('patients', 'CR
       assistanceNeeds: assistanceNeeds.trim(),
       contactPhone: req.body.contactPhone?.trim(),
       email: req.body.email?.trim(),
-      codiceFiscale: codiceFiscale?.trim(),
+      codiceFiscale: cfFinale,
+      codiceFiscaleCalcolato: cfCalcolato,
+      codiceFiscaleCalcolatoIl: cfCalcolato ? new Date() : undefined,
+      sesso: ['M', 'F'].includes(req.body.sesso) ? req.body.sesso : undefined,
+      luogoNascita: req.body.luogoNascita?.trim() || undefined,
+      provinciaNascita: req.body.provinciaNascita?.trim().toUpperCase() || undefined,
+      statoNascita: req.body.statoNascita?.trim() || undefined,
       ruoloContatto: req.body.ruoloContatto === 'caregiver' ? 'caregiver' : 'paziente',
       pazienteCollegato: req.body.ruoloContatto === 'caregiver' && Types.ObjectId.isValid(req.body.pazienteCollegato || '') ? req.body.pazienteCollegato : undefined,
       tipoGestione: ['privato', 'convenzione', 'consulenza'].includes(tipoGestione) ? tipoGestione : 'privato',
@@ -322,7 +344,42 @@ router.patch('/:id', authorizeRole('admin', 'coordinator'), auditLog('patients',
     if (assistanceNeeds !== undefined) patient.assistanceNeeds = assistanceNeeds.trim();
     if (contactPhone !== undefined) patient.contactPhone = contactPhone?.trim() || undefined;
     if (email !== undefined) patient.email = email?.trim() || undefined;
-    if (codiceFiscale !== undefined) patient.codiceFiscale = codiceFiscale?.trim() || undefined;
+    if (req.body.sesso !== undefined) patient.sesso = ['M', 'F'].includes(req.body.sesso) ? req.body.sesso : undefined;
+    if (req.body.luogoNascita !== undefined) patient.luogoNascita = req.body.luogoNascita?.trim() || undefined;
+    if (req.body.provinciaNascita !== undefined) patient.provinciaNascita = req.body.provinciaNascita?.trim().toUpperCase() || undefined;
+    if (req.body.statoNascita !== undefined) patient.statoNascita = req.body.statoNascita?.trim() || undefined;
+    if (codiceFiscale !== undefined || req.body.generaCF === true) {
+      let cfV = codiceFiscale?.trim().toUpperCase() || '';
+      if (!cfV || req.body.generaCF === true) {
+        // CF assente o rigenerazione richiesta: prova a calcolarlo dai dati di nascita
+        const r = calcolaCodiceFiscale({
+          nome: patient.firstName, cognome: patient.lastName, nascita: patient.birthDate,
+          sesso: patient.sesso, comune: patient.luogoNascita,
+          provincia: patient.provinciaNascita, statoEstero: patient.statoNascita,
+        });
+        if (r.codice) {
+          patient.codiceFiscale = r.codice;
+          patient.codiceFiscaleCalcolato = true;
+          patient.codiceFiscaleCalcolatoIl = new Date();
+        } else if (!cfV) {
+          patient.codiceFiscale = undefined;
+          patient.codiceFiscaleCalcolato = false;
+        } else {
+          patient.codiceFiscale = cfV;
+          patient.codiceFiscaleCalcolato = false;
+        }
+      } else {
+        // CF inserito a mano: segna "calcolato" solo se coincide col valore generato
+        const r = calcolaCodiceFiscale({
+          nome: patient.firstName, cognome: patient.lastName, nascita: patient.birthDate,
+          sesso: patient.sesso, comune: patient.luogoNascita,
+          provincia: patient.provinciaNascita, statoEstero: patient.statoNascita,
+        });
+        patient.codiceFiscale = cfV;
+        patient.codiceFiscaleCalcolato = r.codice === cfV;
+        patient.codiceFiscaleCalcolatoIl = patient.codiceFiscaleCalcolato ? new Date() : undefined;
+      }
+    }
     if (categoriaPrivata !== undefined) patient.categoriaPrivata = categoriaPrivata;
     if (req.body.ruoloContatto !== undefined) {
       patient.ruoloContatto = req.body.ruoloContatto === 'caregiver' ? 'caregiver' : 'paziente';
@@ -452,6 +509,17 @@ router.patch('/:id/dati-clinici', authorizeRole('admin', 'coordinator', 'operato
       const cf = codiceFiscale.toUpperCase().trim();
       update.codiceFiscale = encrypt(cf);
       update.codiceFiscaleHash = hashForSearch(cf);
+      // Segna "calcolato" solo se il CF coincide con quello generabile dai dati di nascita
+      const paziente = await Patient.findById(req.params.id);
+      if (paziente) {
+        const r = calcolaCodiceFiscale({
+          nome: paziente.firstName, cognome: paziente.lastName, nascita: paziente.birthDate,
+          sesso: paziente.sesso, comune: paziente.luogoNascita,
+          provincia: paziente.provinciaNascita, statoEstero: paziente.statoNascita,
+        });
+        update.codiceFiscaleCalcolato = r.codice === cf;
+        if (update.codiceFiscaleCalcolato) update.codiceFiscaleCalcolatoIl = new Date();
+      }
     }
     const paziente = await Patient.findByIdAndUpdate(
       req.params.id,

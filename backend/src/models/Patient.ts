@@ -11,6 +11,13 @@ export interface IPatient extends Document {
   email?: string;
   codiceFiscale?: string;
   codiceFiscaleHash?: string;
+  // Dati per il calcolo del codice fiscale quando non fornito
+  sesso?: 'M' | 'F';
+  luogoNascita?: string;      // comune di nascita
+  provinciaNascita?: string;  // sigla provincia (es. RM)
+  statoNascita?: string;      // stato estero di nascita (se nato all'estero)
+  codiceFiscaleCalcolato?: boolean;    // true se il CF è stato generato dal sistema, non fornito
+  codiceFiscaleCalcolatoIl?: Date;
   // === DATI CLINICI ADI ===
   diagnosiAmmissione?: string;
   comorbilita?: string;
@@ -78,6 +85,12 @@ const patientSchema = new Schema<IPatient>(
     email: { type: String, trim: true, lowercase: true },
     codiceFiscale: { type: String, trim: true, uppercase: true },
     codiceFiscaleHash: { type: String, index: true },
+    sesso: { type: String, enum: ['M', 'F'] },
+    luogoNascita: { type: String, trim: true },
+    provinciaNascita: { type: String, trim: true, uppercase: true, maxlength: 2 },
+    statoNascita: { type: String, trim: true },
+    codiceFiscaleCalcolato: { type: Boolean, default: false },
+    codiceFiscaleCalcolatoIl: { type: Date },
     diagnosiAmmissione: { type: String, trim: true },
     comorbilita: { type: String, trim: true },
     allergie: { type: String, trim: true },

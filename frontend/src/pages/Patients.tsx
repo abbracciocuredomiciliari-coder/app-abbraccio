@@ -62,6 +62,11 @@ interface Patient {
   contactPhone?: string;
   email?: string;
   codiceFiscale?: string;
+  sesso?: 'M' | 'F';
+  luogoNascita?: string;
+  provinciaNascita?: string;
+  statoNascita?: string;
+  codiceFiscaleCalcolato?: boolean;
   diagnosiAmmissione?: string;
   comorbilita?: string;
   allergie?: string;
@@ -193,6 +198,11 @@ function Patients() {
     contactPhone: '',
     email: '',
     codiceFiscale: '',
+    sesso: '' as '' | 'M' | 'F',
+    luogoNascita: '',
+    provinciaNascita: '',
+    statoNascita: '',
+    natoEstero: false,
     tipoGestione: 'privato' as 'privato' | 'convenzione' | 'consulenza',
     inAccettazione: false,
     inAttesaConferma: false,
@@ -210,6 +220,13 @@ function Patients() {
   const [suggerimentiIndirizzo, setSuggerimentiIndirizzo] = useState<any[]>([]);
   const [cercandoIndirizzo, setCercandoIndirizzo] = useState(false);
   const [indirizzoCoords, setIndirizzoCoords] = useState<{ lat: number; lng: number } | null>(null);
+
+  // Generatore codice fiscale — autocomplete comune/stato di nascita
+  const [suggComuni, setSuggComuni] = useState<{ code: string; sigla: string; nome: string }[]>([]);
+  const [suggStati, setSuggStati] = useState<{ code: string; sigla: string; nome: string }[]>([]);
+  const [cfLoading, setCfLoading] = useState(false);
+  const debounceComuni = useRef<ReturnType<typeof setTimeout>>();
+  const debounceStati = useRef<ReturnType<typeof setTimeout>>();
 
   // Document management state
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
@@ -345,8 +362,13 @@ function Patients() {
     }
 
     if (!editingPatient) {
-      if (!formData.contactPhone?.trim() || !formData.email?.trim() || !formData.codiceFiscale?.trim()) {
-        setError('Per creare un nuovo paziente servono obbligatoriamente: telefono, email e codice fiscale.');
+      if (!formData.contactPhone?.trim() || !formData.email?.trim()) {
+        setError('Per creare un nuovo paziente servono obbligatoriamente: telefono ed email.');
+        return;
+      }
+      if (!formData.codiceFiscale?.trim()
+        && (!formData.sesso || !formData.birthDate || (!formData.natoEstero && !formData.luogoNascita?.trim()) || (formData.natoEstero && !formData.statoNascita?.trim()))) {
+        setError('Codice fiscale mancante: inseriscilo a mano oppure compila sesso e luogo/stato di nascita e premi "Genera".');
         return;
       }
     }
@@ -383,6 +405,11 @@ function Patients() {
         contactPhone: '',
         email: '',
         codiceFiscale: '',
+        sesso: '',
+        luogoNascita: '',
+        provinciaNascita: '',
+        statoNascita: '',
+        natoEstero: false,
         tipoGestione: 'privato',
         inAccettazione: false,
         inAttesaConferma: false,
@@ -405,7 +432,7 @@ function Patients() {
     if (showForm) {
       setShowForm(false);
     } else {
-      setFormData({ firstName: '', lastName: '', birthDate: '', address: '', assistanceNeeds: '', categoriaPrivata: 'diagnostica', contactPhone: '', email: '', codiceFiscale: '', tipoGestione: 'privato', inAccettazione: false, inAttesaConferma: false, terminato: false, ruoloContatto: 'paziente', pazienteCollegato: '' });
+      setFormData({ firstName: '', lastName: '', birthDate: '', address: '', assistanceNeeds: '', categoriaPrivata: 'diagnostica', contactPhone: '', email: '', codiceFiscale: '', sesso: '', luogoNascita: '', provinciaNascita: '', statoNascita: '', natoEstero: false, tipoGestione: 'privato', inAccettazione: false, inAttesaConferma: false, terminato: false, ruoloContatto: 'paziente', pazienteCollegato: '' });
       setEditingPatient(null);
       setSuggerimentiIndirizzo([]);
       setIndirizzoCoords(null);
@@ -424,6 +451,11 @@ function Patients() {
       contactPhone: patient.contactPhone || '',
       email: patient.email || '',
       codiceFiscale: patient.codiceFiscale || '',
+      sesso: patient.sesso || '',
+      luogoNascita: patient.luogoNascita || '',
+      provinciaNascita: patient.provinciaNascita || '',
+      statoNascita: patient.statoNascita || '',
+      natoEstero: !!patient.statoNascita,
       tipoGestione: patient.tipoGestione || 'privato',
       inAccettazione: patient.inAccettazione === true,
       inAttesaConferma: patient.inAttesaConferma === true,
@@ -435,6 +467,46 @@ function Patients() {
     setSuggerimentiIndirizzo([]);
     setIndirizzoCoords(null);
     setShowForm(true);
+  };
+
+  // Autocomplete comune/stato di nascita per il generatore CF
+  const cercaLuoghi = (tipo: 'comuni' | 'stati', testo: string) => {
+    const ref = tipo === 'comuni' ? debounceComuni : debounceStati;
+    clearTimeout(ref.current);
+    if (testo.trim().length < 2) { (tipo === 'comuni' ? setSuggComuni : setSuggStati)([]); return; }
+    ref.current = setTimeout(async () => {
+      try {
+        const res = await api.get(`/utilita/${tipo}`, { params: { q: testo } });
+        (tipo === 'comuni' ? setSuggComuni : setSuggStati)(res.data || []);
+      } catch { /* autocomplete silenzioso */ }
+    }, 250);
+  };
+
+  const generaCodiceFiscale = async () => {
+    if (cfLoading) return;
+    setCfLoading(true);
+    try {
+      const res = await api.post('/utilita/codice-fiscale', {
+        nome: formData.firstName,
+        cognome: formData.lastName,
+        nascita: formData.birthDate,
+        sesso: formData.sesso || undefined,
+        comune: formData.luogoNascita || undefined,
+        provincia: formData.provinciaNascita || undefined,
+        statoEstero: formData.natoEstero ? (formData.statoNascita || undefined) : undefined,
+      });
+      const cf = res.data?.codiceFiscale;
+      if (!cf) return;
+      if (formData.codiceFiscale && formData.codiceFiscale !== cf
+        && !confirm(`Il CF calcolato è ${cf}, diverso da quello inserito (${formData.codiceFiscale}).\n\nSostituirlo con quello calcolato?`)) return;
+      setFormData(p => ({ ...p, codiceFiscale: cf }));
+      setSuccess(`Codice fiscale calcolato: ${cf}`);
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Per calcolare il CF servono: nome, cognome, data di nascita, sesso e luogo di nascita.');
+    } finally {
+      setCfLoading(false);
+    }
   };
 
   const segnaAccettato = async (patient: Patient) => {
@@ -1252,6 +1324,90 @@ function Patients() {
               required
             />
           </label>
+          {/* Dati di nascita → servono per generare il codice fiscale in automatico */}
+          <div style={{ background: '#f0fdf9', border: '1px solid #b9d5c6', borderRadius: '10px', padding: '12px 14px' }}>
+            <div className="tw-grid sm:tw-grid-cols-2 tw-gap-4">
+              <label>
+                Sesso <span style={{ fontWeight: 400, color: '#64748b' }}>(per il CF)</span>
+                <select
+                  value={formData.sesso}
+                  onChange={e => setFormData(p => ({ ...p, sesso: e.target.value as 'M' | 'F' | '' }))}
+                >
+                  <option value="">—</option>
+                  <option value="M">Maschio</option>
+                  <option value="F">Femmina</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'flex-end', gap: '8px', paddingBottom: '10px' }}>
+                <input
+                  type="checkbox"
+                  checked={formData.natoEstero}
+                  onChange={e => setFormData(p => ({ ...p, natoEstero: e.target.checked, statoNascita: e.target.checked ? p.statoNascita : '', luogoNascita: e.target.checked ? '' : p.luogoNascita, provinciaNascita: e.target.checked ? '' : p.provinciaNascita }))}
+                  style={{ width: '18px', height: '18px' }}
+                />
+                <span style={{ fontSize: '0.88rem' }}>Nato/a all'estero</span>
+              </label>
+            </div>
+            {formData.natoEstero ? (
+              <div style={{ position: 'relative' }}>
+                <label>
+                  Stato estero di nascita
+                  <input
+                    value={formData.statoNascita}
+                    onChange={e => { setFormData(p => ({ ...p, statoNascita: e.target.value.toUpperCase() })); cercaLuoghi('stati', e.target.value); }}
+                    onBlur={() => setTimeout(() => setSuggStati([]), 200)}
+                    placeholder="Es. FRANCIA, ROMANIA, ALBANIA…"
+                  />
+                </label>
+                {suggStati.length > 0 && (
+                  <div className="tw-absolute tw-left-0 tw-right-0 tw-z-20 tw-border tw-border-slate-200 tw-rounded-lg tw-overflow-hidden tw-bg-white tw-shadow-lg tw-max-h-44 tw-overflow-y-auto">
+                    {suggStati.map(s => (
+                      <button key={s.code} type="button" onClick={() => { setFormData(p => ({ ...p, statoNascita: s.nome })); setSuggStati([]); }}
+                        className="tw-w-full tw-text-left tw-px-3 tw-py-2 tw-text-[0.85rem] tw-border-b tw-border-slate-100 last:tw-border-b-0 hover:tw-bg-slate-50">
+                        {s.nome}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="tw-grid sm:tw-grid-cols-[1fr_90px] tw-gap-4">
+                <div style={{ position: 'relative' }}>
+                  <label>
+                    Comune di nascita
+                    <input
+                      value={formData.luogoNascita}
+                      onChange={e => { setFormData(p => ({ ...p, luogoNascita: e.target.value, provinciaNascita: '' })); cercaLuoghi('comuni', e.target.value); }}
+                      onBlur={() => setTimeout(() => setSuggComuni([]), 200)}
+                      placeholder="Es. Roma"
+                    />
+                  </label>
+                  {suggComuni.length > 0 && (
+                    <div className="tw-absolute tw-left-0 tw-right-0 tw-z-20 tw-border tw-border-slate-200 tw-rounded-lg tw-overflow-hidden tw-bg-white tw-shadow-lg tw-max-h-44 tw-overflow-y-auto">
+                      {suggComuni.map(s => (
+                        <button key={`${s.code}-${s.sigla}`} type="button" onClick={() => { setFormData(p => ({ ...p, luogoNascita: s.nome, provinciaNascita: s.sigla })); setSuggComuni([]); }}
+                          className="tw-w-full tw-text-left tw-px-3 tw-py-2 tw-text-[0.85rem] tw-border-b tw-border-slate-100 last:tw-border-b-0 hover:tw-bg-slate-50">
+                          {s.nome} <span style={{ color: '#64748b' }}>({s.sigla})</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <label>
+                  Prov.
+                  <input
+                    value={formData.provinciaNascita}
+                    onChange={e => setFormData(p => ({ ...p, provinciaNascita: e.target.value.toUpperCase().slice(0, 2) }))}
+                    placeholder="RM"
+                    maxLength={2}
+                  />
+                </label>
+              </div>
+            )}
+            <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: '#15574d' }}>
+              Serve per calcolare il codice fiscale quando il paziente non lo fornisce.
+            </p>
+          </div>
           <div>
             <label>
               Indirizzo *
@@ -1313,16 +1469,31 @@ function Patients() {
               placeholder="paziente@email.com"
             />
           </label>
-          <label>
-            Codice Fiscale {editingPatient ? '' : '*'}
-            <input
-              name="codiceFiscale"
-              value={formData.codiceFiscale}
-              onChange={handleInputChange}
-              required={!editingPatient}
-              placeholder="RSSMRA70A01H501Z"
-            />
-          </label>
+          <div>
+            <label>
+              Codice Fiscale
+              <input
+                name="codiceFiscale"
+                value={formData.codiceFiscale}
+                onChange={handleInputChange}
+                placeholder="RSSMRA70A01H501Z"
+              />
+            </label>
+            {editingPatient?.codiceFiscaleCalcolato && (
+              <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: '#92400e' }}>
+                ⚠️ CF calcolato automaticamente — verificare con un documento ufficiale.
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={generaCodiceFiscale}
+              disabled={cfLoading}
+              title="Calcola il codice fiscale da nome, cognome, data di nascita, sesso e luogo di nascita"
+              className="tw-mt-2 tw-bg-brand-700 tw-text-white tw-border-0 tw-rounded-lg tw-px-3 tw-py-1.5 tw-text-[0.85rem] tw-cursor-pointer hover:tw-bg-brand-800 disabled:tw-bg-slate-300"
+            >
+              🧮 {cfLoading ? 'Calcolo…' : 'Genera da dati di nascita'}
+            </button>
+          </div>
           <label>
             Gestione paziente
             {editingPatient ? (
@@ -1944,7 +2115,36 @@ function Patients() {
             <div className="tw-flex tw-flex-col tw-gap-3.5">
               <div>
                 <label className="tw-block tw-font-semibold tw-text-sm tw-text-slate-700 tw-mb-1">Codice Fiscale</label>
-                <input type="text" value={datiCliniciForm.codiceFiscale} onChange={e => setDatiCliniciForm(p => ({ ...p, codiceFiscale: e.target.value.toUpperCase() }))} placeholder="es. RSSMRA80A01H501Z" className="tw-w-full tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-border-slate-300 tw-text-[0.9rem] tw-font-mono" />
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input type="text" value={datiCliniciForm.codiceFiscale} onChange={e => setDatiCliniciForm(p => ({ ...p, codiceFiscale: e.target.value.toUpperCase() }))} placeholder="es. RSSMRA80A01H501Z" className="tw-flex-1 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-border-slate-300 tw-text-[0.9rem] tw-font-mono" />
+                  <button
+                    type="button"
+                    disabled={cfLoading}
+                    title="Calcola il CF dai dati di nascita salvati in anagrafica (sesso e luogo di nascita servono compilati)"
+                    onClick={async () => {
+                      if (!datiCliniciPaziente) return;
+                      setCfLoading(true);
+                      try {
+                        const res = await api.post('/utilita/codice-fiscale', {
+                          nome: datiCliniciPaziente.firstName,
+                          cognome: datiCliniciPaziente.lastName,
+                          nascita: datiCliniciPaziente.birthDate,
+                          sesso: datiCliniciPaziente.sesso || undefined,
+                          comune: datiCliniciPaziente.luogoNascita || undefined,
+                          provincia: datiCliniciPaziente.provinciaNascita || undefined,
+                          statoEstero: datiCliniciPaziente.statoNascita || undefined,
+                        });
+                        const cf = res.data?.codiceFiscale;
+                        if (cf) setDatiCliniciForm(p => ({ ...p, codiceFiscale: cf }));
+                      } catch (err: any) {
+                        alert(err?.response?.data?.message || 'Dati di nascita mancanti: compila sesso e luogo di nascita da "Modifica paziente"');
+                      } finally { setCfLoading(false); }
+                    }}
+                    className="tw-bg-brand-700 tw-text-white tw-border-0 tw-rounded-lg tw-px-3 tw-py-2 tw-text-[0.82rem] tw-cursor-pointer hover:tw-bg-brand-800 disabled:tw-bg-slate-300 tw-whitespace-nowrap"
+                  >
+                    🧮 {cfLoading ? 'Calcolo…' : 'Genera'}
+                  </button>
+                </div>
               </div>
               <div>
                 <label className="tw-block tw-font-semibold tw-text-sm tw-text-slate-700 tw-mb-1">Diagnosi di ammissione / Patologia principale</label>
@@ -2301,8 +2501,24 @@ function Patients() {
               </div>
               <div className="tw-bg-slate-50 tw-rounded-lg tw-p-3">
                 <div className="tw-text-slate-500 tw-text-xs tw-mb-1">Codice Fiscale</div>
-                <div className="tw-font-semibold tw-text-slate-800">{selectedAnagrafica.codiceFiscale || '—'}</div>
+                <div className="tw-font-semibold tw-text-slate-800">
+                  {selectedAnagrafica.codiceFiscale || '—'}
+                  {selectedAnagrafica.codiceFiscaleCalcolato && (
+                    <span className="tw-ml-2 tw-align-middle tw-text-[0.68rem] tw-font-medium tw-text-amber-700 tw-bg-amber-100 tw-rounded tw-px-1.5 tw-py-0.5" title="CF generato dal sistema dai dati di nascita — da verificare con documento ufficiale">calcolato</span>
+                  )}
+                </div>
               </div>
+              {(selectedAnagrafica.sesso || selectedAnagrafica.luogoNascita || selectedAnagrafica.statoNascita) && (
+                <div className="tw-bg-slate-50 tw-rounded-lg tw-p-3">
+                  <div className="tw-text-slate-500 tw-text-xs tw-mb-1">Nato/a</div>
+                  <div className="tw-font-semibold tw-text-slate-800">
+                    {selectedAnagrafica.statoNascita
+                      ? selectedAnagrafica.statoNascita
+                      : `${selectedAnagrafica.luogoNascita || '—'}${selectedAnagrafica.provinciaNascita ? ` (${selectedAnagrafica.provinciaNascita})` : ''}`}
+                    {selectedAnagrafica.sesso && <span className="tw-text-slate-500 tw-font-normal"> · {selectedAnagrafica.sesso === 'M' ? 'M' : 'F'}</span>}
+                  </div>
+                </div>
+              )}
               <div className="tw-bg-slate-50 tw-rounded-lg tw-p-3 sm:tw-col-span-2">
                 <div className="tw-text-slate-500 tw-text-xs tw-mb-1">Indirizzo</div>
                 <div className="tw-font-semibold tw-text-slate-800">{selectedAnagrafica.address || '—'}</div>
