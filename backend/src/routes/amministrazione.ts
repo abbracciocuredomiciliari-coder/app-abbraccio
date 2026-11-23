@@ -163,14 +163,17 @@ router.get('/conteggi', authenticateToken, authorizeRole(...RUOLI_AMM), async (_
     const adesso = new Date();
     const [fatture, ricevute] = await Promise.all([
       DocumentoFatturazione.find({ tipo: 'fattura', stato: { $nin: ['annullato'] } })
-        .select('totale pagamento.scadenza pagamento.stato pagamento.incassi').lean(),
+        .select('totale tipoDocumentoFiscale pagamento.scadenza pagamento.stato pagamento.incassi').lean(),
       FatturaRicevuta.find().select('totale scadenzaPagamento pagamento').lean(),
     ]);
-    let daIncassare = 0, scadute = 0;
+    let daIncassare = 0, scadute = 0, incassatoTot = 0, fatturatoTot = 0;
     fatture.forEach((f: any) => {
       const incassato = (f.pagamento?.incassi || []).reduce((s: number, i: any) => s + (i.importo || 0), 0);
       const residuo = Math.max(0, (f.totale || 0) - incassato);
       daIncassare += residuo;
+      incassatoTot += incassato;
+      // Le note di credito sono tipo 'fattura' ma diminuiscono il fatturato
+      fatturatoTot += f.tipoDocumentoFiscale === 'nota_credito' ? -(f.totale || 0) : (f.totale || 0);
       if (residuo > 0 && f.pagamento?.scadenza && new Date(f.pagamento.scadenza) < adesso) scadute++;
     });
     let daPagare = 0;
@@ -180,6 +183,8 @@ router.get('/conteggi', authenticateToken, authorizeRole(...RUOLI_AMM), async (_
     });
     return res.json({
       daIncassare: Math.round(daIncassare * 100) / 100,
+      incassato: Math.round(incassatoTot * 100) / 100,
+      fatturato: Math.round(fatturatoTot * 100) / 100,
       daPagare: Math.round(daPagare * 100) / 100,
       fattureScadute: scadute,
       fattureRicevute: ricevute.length,

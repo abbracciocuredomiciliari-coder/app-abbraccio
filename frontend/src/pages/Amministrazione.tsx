@@ -33,7 +33,7 @@ interface Riga {
   aggiornatoIl?: string;
 }
 
-interface Conteggi { daIncassare: number; daPagare: number; fattureScadute: number; fattureRicevute: number }
+interface Conteggi { daIncassare: number; incassato: number; fatturato: number; daPagare: number; fattureScadute: number; fattureRicevute: number }
 
 type Sezione = 'panoramica' | 'documenti' | 'incassi' | 'fornitori' | 'scadenze' | 'lavorazioni' | 'commercialista' | 'archivio';
 
@@ -592,6 +592,16 @@ export default function Amministrazione() {
         return (
           <>
             <div className="ab-kpis">
+              <button type="button" className="ab-kpi" onClick={() => setSezione('incassi')}>
+                <div className="ab-kpi-label">Incassato</div>
+                <div className="ab-kpi-value" style={{ color: '#166534' }}>{conteggi ? euro(conteggi.incassato) : '—'}</div>
+                <div className="ab-kpi-foot">totale incassi registrati su tutte le fatture</div>
+              </button>
+              <button type="button" className="ab-kpi" onClick={() => setSezione('documenti')}>
+                <div className="ab-kpi-label">Fatturato</div>
+                <div className="ab-kpi-value">{conteggi ? euro(conteggi.fatturato) : '—'}</div>
+                <div className="ab-kpi-foot">fatture emesse, al netto delle note di credito</div>
+              </button>
               <button type="button" className="ab-kpi ab-kpi--warn" onClick={() => setSezione('incassi')}>
                 <div className="ab-kpi-label">Da incassare</div>
                 <div className="ab-kpi-value">{conteggi ? euro(conteggi.daIncassare) : '—'}</div>
@@ -614,7 +624,7 @@ export default function Amministrazione() {
               </button>
             </div>
             <p style={{ fontSize: '0.75rem', color: 'var(--gray-500)', margin: '-10px 0 20px' }}>
-              Valori sull'intero archivio autorizzato (non solo la pagina visibile). «Da incassare/da pagare» = residuo su documenti non saldati; «Scadute» = scadenza incasso/pagamento superata.
+              Valori sull'intero archivio autorizzato (non solo la pagina visibile). «Incassato» = somma degli incassi registrati sulle fatture; «Da incassare/da pagare» = residuo su documenti non saldati; «Scadute» = scadenza incasso/pagamento superata.
             </p>
 
             {conteggioControlli > 0 && (
@@ -689,6 +699,13 @@ export default function Amministrazione() {
             <div className="ab-notice">
               Incassi su fatture emesse e note di credito: importo, data, metodo e residuo restano tracciati. Una registrazione qui non esegue nessuna transazione bancaria.
             </div>
+            {conteggi && (
+              <div className="ab-kpis" style={{ marginBottom: '14px' }}>
+                <div className="ab-kpi"><div className="ab-kpi-label">💰 Incassato totale</div><div className="ab-kpi-value" style={{ color: '#166534' }}>{euro(conteggi.incassato)}</div><div className="ab-kpi-foot">somma di tutti gli incassi registrati</div></div>
+                <div className="ab-kpi"><div className="ab-kpi-label">Fatturato</div><div className="ab-kpi-value">{euro(conteggi.fatturato)}</div><div className="ab-kpi-foot">emesso, al netto delle note di credito</div></div>
+                <div className="ab-kpi ab-kpi--warn"><div className="ab-kpi-label">Ancora da incassare</div><div className="ab-kpi-value">{euro(conteggi.daIncassare)}</div><div className="ab-kpi-foot">residuo su fatture non saldate</div></div>
+              </div>
+            )}
             <div className="ab-panel">
               <div className="ab-panel-head">
                 <h2 className="ab-h2">Incassi e pagamenti documenti emessi</h2>
