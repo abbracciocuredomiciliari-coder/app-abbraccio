@@ -366,6 +366,12 @@ function Patients() {
         setError('Per creare un nuovo paziente servono obbligatoriamente: telefono ed email.');
         return;
       }
+      // Alla creazione i dati di nascita sono vincolanti: servono al codice fiscale e alle fatture
+      if (formData.ruoloContatto !== 'caregiver'
+        && (!formData.sesso || (!formData.natoEstero && (!formData.luogoNascita?.trim() || !formData.provinciaNascita?.trim())) || (formData.natoEstero && !formData.statoNascita?.trim()))) {
+        setError('Dati di nascita obbligatori per il codice fiscale: indica sesso e comune+provincia (o stato estero) di nascita, scegliendoli dai suggerimenti.');
+        return;
+      }
       if (!formData.codiceFiscale?.trim()
         && (!formData.sesso || !formData.birthDate || (!formData.natoEstero && !formData.luogoNascita?.trim()) || (formData.natoEstero && !formData.statoNascita?.trim()))) {
         setError('Codice fiscale mancante: inseriscilo a mano oppure compila sesso e luogo/stato di nascita e premi "Genera".');
@@ -530,6 +536,31 @@ function Patients() {
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore aggiornamento paziente');
+    }
+  };
+
+  // Cambio stato rapido dalla scheda: accettazione / attesa conferma / accettato / terminato
+  const STATI_PAZIENTE: Record<string, { label: string; payload: any }> = {
+    accettazione: { label: 'In accettazione', payload: { inAccettazione: true } },
+    attesa: { label: 'Attesa conferma', payload: { inAttesaConferma: true } },
+    accettato: { label: 'Accettato', payload: { accetta: true, terminato: false } },
+    terminato: { label: 'Terminato', payload: { terminato: true } },
+  };
+
+  const statoPaziente = (p: Patient) =>
+    p.terminato ? 'terminato' : p.inAccettazione ? 'accettazione' : p.inAttesaConferma ? 'attesa' : 'accettato';
+
+  const cambiaStatoPaziente = async (patient: Patient, stato: string) => {
+    const target = STATI_PAZIENTE[stato];
+    if (!target || stato === statoPaziente(patient)) return;
+    if (!confirm(`Spostare ${patient.firstName} ${patient.lastName} in "${target.label}"?`)) return;
+    try {
+      await api.patch(`/patients/${patient._id}`, target.payload);
+      loadPatients();
+      setSuccess(`✅ ${patient.firstName} ${patient.lastName} → ${target.label}`);
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore aggiornamento stato paziente');
     }
   };
 
@@ -1328,9 +1359,10 @@ function Patients() {
           <div style={{ background: '#f0fdf9', border: '1px solid #b9d5c6', borderRadius: '10px', padding: '12px 14px' }}>
             <div className="tw-grid sm:tw-grid-cols-2 tw-gap-4">
               <label>
-                Sesso <span style={{ fontWeight: 400, color: '#64748b' }}>(per il CF)</span>
+                Sesso {!editingPatient && formData.ruoloContatto !== 'caregiver' ? '*' : ''} <span style={{ fontWeight: 400, color: '#64748b' }}>(per il CF)</span>
                 <select
                   value={formData.sesso}
+                  required={!editingPatient && formData.ruoloContatto !== 'caregiver'}
                   onChange={e => setFormData(p => ({ ...p, sesso: e.target.value as 'M' | 'F' | '' }))}
                 >
                   <option value="">—</option>
@@ -1351,9 +1383,10 @@ function Patients() {
             {formData.natoEstero ? (
               <div style={{ position: 'relative' }}>
                 <label>
-                  Stato estero di nascita
+                  Stato estero di nascita {!editingPatient && formData.ruoloContatto !== 'caregiver' ? '*' : ''}
                   <input
                     value={formData.statoNascita}
+                    required={!editingPatient && formData.ruoloContatto !== 'caregiver'}
                     onChange={e => { setFormData(p => ({ ...p, statoNascita: e.target.value.toUpperCase() })); cercaLuoghi('stati', e.target.value); }}
                     onBlur={() => setTimeout(() => setSuggStati([]), 200)}
                     placeholder="Es. FRANCIA, ROMANIA, ALBANIA…"
@@ -1374,9 +1407,10 @@ function Patients() {
               <div className="tw-grid sm:tw-grid-cols-[1fr_90px] tw-gap-4">
                 <div style={{ position: 'relative' }}>
                   <label>
-                    Comune di nascita
+                    Comune di nascita {!editingPatient && formData.ruoloContatto !== 'caregiver' ? '*' : ''}
                     <input
                       value={formData.luogoNascita}
+                      required={!editingPatient && formData.ruoloContatto !== 'caregiver'}
                       onChange={e => { setFormData(p => ({ ...p, luogoNascita: e.target.value, provinciaNascita: '' })); cercaLuoghi('comuni', e.target.value); }}
                       onBlur={() => setTimeout(() => setSuggComuni([]), 200)}
                       placeholder="Es. Roma"
@@ -1394,9 +1428,10 @@ function Patients() {
                   )}
                 </div>
                 <label>
-                  Prov.
+                  Prov. {!editingPatient && formData.ruoloContatto !== 'caregiver' ? '*' : ''}
                   <input
                     value={formData.provinciaNascita}
+                    required={!editingPatient && formData.ruoloContatto !== 'caregiver'}
                     onChange={e => setFormData(p => ({ ...p, provinciaNascita: e.target.value.toUpperCase().slice(0, 2) }))}
                     placeholder="RM"
                     maxLength={2}
@@ -1405,7 +1440,9 @@ function Patients() {
               </div>
             )}
             <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: '#15574d' }}>
-              Serve per calcolare il codice fiscale quando il paziente non lo fornisce.
+              {!editingPatient && formData.ruoloContatto !== 'caregiver'
+                ? 'Obbligatorio: serve per il codice fiscale e le fatture. Scegli il comune/stato dai suggerimenti (codice catastale ufficiale).'
+                : 'Serve per calcolare il codice fiscale quando il paziente non lo fornisce.'}
             </p>
           </div>
           <div>
@@ -1883,6 +1920,20 @@ function Patients() {
                       <option value="riabilitazione">🤸 Riabilitazione</option>
                     </select>
                   ) : null}
+                  {(user?.role === 'admin' || user?.role === 'coordinator') && (
+                    <select
+                      value={statoPaziente(patient)}
+                      onChange={e => cambiaStatoPaziente(patient, e.target.value)}
+                      className="tw-px-2 tw-py-2 tw-rounded-lg tw-border tw-border-slate-300 tw-text-sm tw-bg-white tw-cursor-pointer"
+                      style={{ minWidth: '140px' }}
+                      title="Cambia lo stato del paziente senza aprire l'anagrafica"
+                    >
+                      <option value="accettazione">📥 In accettazione</option>
+                      <option value="attesa">🕓 Attesa conferma</option>
+                      <option value="accettato">✅ Accettato</option>
+                      <option value="terminato">🔚 Terminato</option>
+                    </select>
+                  )}
                   <ReportGenerator
                     patientId={patient._id}
                     patientName={`${patient.firstName} ${patient.lastName}`}

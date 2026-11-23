@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { decrypt } from './encryption';
+import { calcolaCodiceFiscale } from './codiceFiscale';
 
 const AZIENDA = {
   nome: process.env.AZIENDA_NOME || 'ABBRACCIO CURE DOMICILIARI S.R.L.S.',
@@ -89,6 +90,24 @@ export function generaDocumentoPDF(doc: any): Promise<Buffer> {
       patient.codiceFiscale = decrypt(patient.codiceFiscale);
       patient.contactPhone = decrypt(patient.contactPhone);
       patient.email = decrypt(patient.email);
+      // CF mancante in anagrafica: prova a ricostruirlo dai dati di nascita e salvalo sul paziente
+      if (!patient.codiceFiscale) {
+        const r = calcolaCodiceFiscale({
+          nome: patient.firstName, cognome: patient.lastName, nascita: patient.birthDate,
+          sesso: patient.sesso, comune: patient.luogoNascita,
+          provincia: patient.provinciaNascita, statoEstero: patient.statoNascita,
+        });
+        if (r.codice) {
+          patient.codiceFiscale = r.codice;
+          const pDoc = doc.patient as any;
+          if (pDoc?.save) {
+            pDoc.codiceFiscale = r.codice;
+            pDoc.codiceFiscaleCalcolato = true;
+            pDoc.codiceFiscaleCalcolatoIl = new Date();
+            pDoc.save().catch(() => { /* il PDF esce comunque col CF calcolato */ });
+          }
+        }
+      }
       const nomePaziente = `${patient.firstName || ''} ${patient.lastName || ''}`.trim() || 'Nominativo non disponibile';
       const cf = patient.codiceFiscale || '—';
       const address = patient.address || '—';
