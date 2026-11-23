@@ -905,8 +905,8 @@ function Staff() {
           <ul>
             {filteredStaff.map((staff) => (
               <li key={staff._id} className={`tw-border-l-4 ${!staff.active ? 'tw-opacity-60' : ''}`} style={{ borderLeftColor: getCategoryColor(staff.category) }}>
-                <div className="tw-flex tw-justify-between tw-items-start tw-gap-4">
-                  <div className="tw-flex-1">
+                <div className="tw-flex tw-flex-wrap tw-justify-between tw-items-start tw-gap-4">
+                  <div className="tw-flex-1" style={{ minWidth: 'min(260px, 100%)' }}>
                     <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-3 tw-mb-2">
                       <strong className="tw-text-[1.05rem]">
                         {staff.firstName} {staff.lastName}
@@ -1013,7 +1013,7 @@ function Staff() {
                       </div>
                     )}
                   </div>
-                  <div className="tw-flex tw-flex-wrap tw-gap-2 tw-flex-shrink-0 tw-items-center">
+                  <div className="tw-flex tw-flex-wrap tw-gap-2 tw-items-center" style={{ minWidth: 0, maxWidth: '100%', flexShrink: 1 }}>
                     {/* Select modalità inline — solo admin/coordinator */}
                     {canEdit && staff.active && (
                       <select
@@ -1061,63 +1061,71 @@ function Staff() {
                       <WhatsAppDisponibilita phone={staff.phone} nome={`${staff.firstName} ${staff.lastName}`} />
                     )}
                     <button
-                      onClick={() => openProfiloPdf(staff)}
-                      className="!tw-bg-brand-700 tw-text-white"
-                      title="Visualizza profilo PDF"
-                    >
-                      <FileText size={16} />
-                      Profilo PDF
-                    </button>
-                    <button
-                      onClick={() => apriContrattoStaff(staff)}
-                      className="!tw-bg-green-600 tw-text-white"
-                      title="Visualizza contratto firmato"
-                      disabled={loadingContratto === staff._id}
-                    >
-                      <FileText size={16} />
-                      {loadingContratto === staff._id ? 'Apertura...' : 'Contratto'}
-                    </button>
-                    <button
                       onClick={() => openDocumentsModal(staff)}
                       className="!tw-bg-sky-600 tw-text-white"
                     >
                       <FileText size={16} />
                       Documenti
                     </button>
-                    <button
-                      onClick={() => openDocumentsModal(staff)}
-                      className="!tw-bg-indigo-700 tw-text-white"
-                      title="Carica documenti scannerizzati"
-                    >
-                      <Upload size={16} />
-                      Carica
-                    </button>
-                    {staff.active && canEdit && (
-                      <button
-                        onClick={() => openDimissioniModal(staff)}
-                        className="!tw-bg-amber-600 tw-text-white"
-                      >
-                        <LogOut size={16} />
-                        Dimetti
-                      </button>
-                    )}
-                    {!staff.active && canEdit && (
-                      <button
-                        onClick={() => riattivaStaff(staff._id)}
-                        className="!tw-bg-green-600 tw-text-white"
-                      >
-                        <CheckCircle size={16} />
-                        Riattiva
-                      </button>
-                    )}
-                    {canEdit && (
-                      <button
-                        onClick={() => deleteStaff(staff._id)}
-                        className="!tw-bg-red-600 tw-text-white"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
+                    <details className="abbr-altre-azioni">
+                      <summary className="!tw-bg-slate-600 tw-text-white">⋯ Altre azioni</summary>
+                      <div className="abbr-altre-azioni-menu">
+                        <button
+                          onClick={() => openProfiloPdf(staff)}
+                          className="!tw-bg-brand-700 tw-text-white"
+                          title="Visualizza profilo PDF"
+                        >
+                          <FileText size={16} />
+                          Profilo PDF
+                        </button>
+                        <button
+                          onClick={() => apriContrattoStaff(staff)}
+                          className="!tw-bg-green-600 tw-text-white"
+                          title="Visualizza contratto firmato"
+                          disabled={loadingContratto === staff._id}
+                        >
+                          <FileText size={16} />
+                          {loadingContratto === staff._id ? 'Apertura...' : 'Contratto'}
+                        </button>
+                        <button
+                          onClick={() => openDocumentsModal(staff)}
+                          className="!tw-bg-indigo-700 tw-text-white"
+                          title="Carica documenti scannerizzati"
+                        >
+                          <Upload size={16} />
+                          Carica
+                        </button>
+                        {staff.active && canEdit && (
+                          <button
+                            onClick={() => openDimissioniModal(staff)}
+                            className="!tw-bg-amber-600 tw-text-white"
+                          >
+                            <LogOut size={16} />
+                            Dimetti
+                          </button>
+                        )}
+                        {!staff.active && canEdit && (
+                          <button
+                            onClick={() => riattivaStaff(staff._id)}
+                            className="!tw-bg-green-600 tw-text-white"
+                          >
+                            <CheckCircle size={16} />
+                            Riattiva
+                          </button>
+                        )}
+                        {canEdit && (
+                          <button
+                            onClick={() => deleteStaff(staff._id)}
+                            className="!tw-bg-red-600 tw-text-white"
+                            title="Elimina operatore"
+                            aria-label="Elimina operatore"
+                          >
+                            <Trash2 size={16} />
+                            Elimina
+                          </button>
+                        )}
+                      </div>
+                    </details>
                   </div>
                 </div>
               </li>

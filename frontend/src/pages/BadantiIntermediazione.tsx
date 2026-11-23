@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api/api';
 import { useAuth } from '../context/AuthContext';
@@ -282,6 +282,34 @@ export default function BadantiIntermediazione() {
   const isGestione = user?.role === 'admin' || user?.role === 'coordinator' || user?.role === 'direttore';
   const isAdmin = user?.role === 'admin';
   const [showMenu, setShowMenu] = useState(false);
+
+  // Ricerca / filtri / paginazione della lista richieste (A03)
+  const [qRich, setQRich] = useState('');
+  const [filtroStato, setFiltroStato] = useState('tutti');
+  const [filtroPeriodo, setFiltroPeriodo] = useState('tutti');
+  const [pagina, setPagina] = useState(1);
+  const PER_PAGINA = 25;
+
+  const richiesteFiltrate = useMemo(() => {
+    const q = qRich.trim().toLowerCase();
+    const limite = filtroPeriodo === 'tutti' ? null : Date.now() - Number(filtroPeriodo) * 86400000;
+    return richieste.filter(r => {
+      if (filtroStato !== 'tutti' && r.stato !== filtroStato) return false;
+      if (limite && new Date(r.createdAt).getTime() < limite) return false;
+      if (q) {
+        const p: any = r.patient || {};
+        const hay = `${p.firstName || ''} ${p.lastName || ''} ${p.codiceFiscale || ''} ${p.email || ''} ${p.phone || ''} ${r.note || ''} ${r.livello}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [richieste, qRich, filtroStato, filtroPeriodo]);
+
+  const pagineTotali = Math.max(1, Math.ceil(richiesteFiltrate.length / PER_PAGINA));
+  const paginaCorrente = Math.min(pagina, pagineTotali);
+  const richiestePagina = richiesteFiltrate.slice((paginaCorrente - 1) * PER_PAGINA, paginaCorrente * PER_PAGINA);
+
+  useEffect(() => { setPagina(1); }, [qRich, filtroStato, filtroPeriodo]);
 
   useEffect(() => { caricaDati(); caricaPazienti(); caricaTariffe(); }, []);
 
@@ -764,7 +792,7 @@ export default function BadantiIntermediazione() {
           </div>
           <div className="tw-flex tw-items-center tw-gap-2 tw-flex-wrap">
             <Button variant="secondary" onClick={() => setShowSim(s => !s)} className="tw-flex tw-items-center tw-gap-2">
-              <Euro size={18} /> {showSim ? 'Chiudi calcolo' : 'Simula costo'}
+              <Euro size={18} /> {showSim ? '← Torna alle richieste' : 'Simula costo'}
             </Button>
             {isGestione && (
               <div className="tw-relative">
@@ -1016,18 +1044,69 @@ export default function BadantiIntermediazione() {
           </div>
         )}
 
+        {/* Quando il calcolo è aperto diventa una schermata autonoma:
+            la lista richieste non continua sotto (A03/A08) */}
+        {!showSim && (
         <div className="tw-bg-white tw-rounded-2xl tw-border tw-border-slate-100 tw-shadow-sm tw-p-5 md:tw-p-6">
           <h2 className="tw-text-lg tw-font-semibold tw-mb-4 tw-flex tw-items-center tw-gap-2 tw-text-slate-700">
-            <FileText size={20} /> Richieste ({richieste.length})
+            <FileText size={20} /> Richieste ({richiesteFiltrate.length}{richiesteFiltrate.length !== richieste.length ? ` di ${richieste.length}` : ''})
           </h2>
+
+          {/* Ricerca e filtri */}
+          {richieste.length > 0 && (
+            <div className="tw-flex tw-flex-wrap tw-gap-2 tw-items-end tw-mb-4">
+              <label className="tw-flex tw-flex-col tw-gap-1 tw-flex-1 tw-min-w-[180px]">
+                <span className="tw-text-xs tw-font-semibold tw-text-slate-600">Cerca</span>
+                <input
+                  type="search"
+                  value={qRich}
+                  onChange={e => setQRich(e.target.value)}
+                  placeholder="Nome, CF, email, telefono, note…"
+                  className="tw-border tw-border-slate-300 tw-rounded-lg tw-py-2 tw-px-3 tw-text-sm tw-w-full"
+                />
+              </label>
+              <label className="tw-flex tw-flex-col tw-gap-1">
+                <span className="tw-text-xs tw-font-semibold tw-text-slate-600">Stato</span>
+                <select value={filtroStato} onChange={e => setFiltroStato(e.target.value)}
+                  className="tw-border tw-border-slate-300 tw-rounded-lg tw-py-2 tw-px-3 tw-text-sm tw-bg-white">
+                  <option value="tutti">Tutti</option>
+                  <option value="aperta">Aperta</option>
+                  <option value="preventivo_emesso">Preventivo emesso</option>
+                  <option value="accettata">Accettata</option>
+                  <option value="fatturata">Fatturata</option>
+                  <option value="annullata">Annullata</option>
+                </select>
+              </label>
+              <label className="tw-flex tw-flex-col tw-gap-1">
+                <span className="tw-text-xs tw-font-semibold tw-text-slate-600">Periodo</span>
+                <select value={filtroPeriodo} onChange={e => setFiltroPeriodo(e.target.value)}
+                  className="tw-border tw-border-slate-300 tw-rounded-lg tw-py-2 tw-px-3 tw-text-sm tw-bg-white">
+                  <option value="tutti">Sempre</option>
+                  <option value="30">Ultimi 30 giorni</option>
+                  <option value="90">Ultimi 90 giorni</option>
+                  <option value="365">Ultimo anno</option>
+                </select>
+              </label>
+              {(qRich || filtroStato !== 'tutti' || filtroPeriodo !== 'tutti') && (
+                <button type="button" onClick={() => { setQRich(''); setFiltroStato('tutti'); setFiltroPeriodo('tutti'); }}
+                  className="tw-py-2 tw-px-3 tw-rounded-lg tw-border tw-border-slate-300 tw-text-sm tw-text-slate-600 tw-bg-white">
+                  Azzera filtri
+                </button>
+              )}
+            </div>
+          )}
 
           {richieste.length === 0 ? (
             <div className="tw-bg-white tw-rounded-2xl tw-border tw-border-slate-100 tw-shadow-sm tw-p-8 tw-text-center tw-text-slate-400">
               Nessuna richiesta di intermediazione.
             </div>
+          ) : richiesteFiltrate.length === 0 ? (
+            <div className="tw-p-8 tw-text-center tw-text-slate-400">
+              Nessun risultato per i filtri selezionati.
+            </div>
           ) : (
             <div className="tw-flex tw-flex-col tw-gap-3">
-              {richieste.map(r => {
+              {richiestePagina.map(r => {
                 const contratto = r.contrattoId && typeof r.contrattoId === 'object' ? r.contrattoId : undefined;
                 const fattura = r.fatturaId && typeof r.fatturaId === 'object' ? r.fatturaId : undefined;
                 const isOpen = selectedQuote === r._id;
@@ -1140,7 +1219,7 @@ export default function BadantiIntermediazione() {
                             </>
                           )}
                           {isGestione && (
-                            <button onClick={() => eliminaRichiesta(r._id)} className="tw-text-red-600 hover:tw-text-red-800 tw-p-2" title="Elimina">
+                            <button onClick={() => eliminaRichiesta(r._id)} className="tw-text-red-600 hover:tw-text-red-800 tw-p-2" title="Elimina" aria-label="Elimina richiesta">
                               <Trash2 size={18} />
                             </button>
                           )}
@@ -1152,7 +1231,22 @@ export default function BadantiIntermediazione() {
               })}
             </div>
           )}
+
+          {pagineTotali > 1 && (
+            <div className="tw-flex tw-items-center tw-justify-center tw-gap-3 tw-mt-4 tw-flex-wrap">
+              <button type="button" disabled={paginaCorrente <= 1} onClick={() => setPagina(p => p - 1)}
+                className="tw-py-2 tw-px-4 tw-rounded-lg tw-border tw-border-slate-300 tw-text-sm tw-bg-white disabled:tw-opacity-40">
+                ← Precedente
+              </button>
+              <span className="tw-text-sm tw-text-slate-600">Pagina {paginaCorrente} di {pagineTotali}</span>
+              <button type="button" disabled={paginaCorrente >= pagineTotali} onClick={() => setPagina(p => p + 1)}
+                className="tw-py-2 tw-px-4 tw-rounded-lg tw-border tw-border-slate-300 tw-text-sm tw-bg-white disabled:tw-opacity-40">
+                Successiva →
+              </button>
+            </div>
+          )}
         </div>
+        )}
       </div>
 
       {selectedQuote && richiestaAperta && (

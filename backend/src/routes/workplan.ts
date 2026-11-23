@@ -7,9 +7,10 @@ import User from '../models/User';
 import { authenticateToken } from '../middleware/auth';
 import { authorizeRole } from '../middleware/roles';
 import { auditLog } from '../middleware/audit';
-import { inviaEmailNuovoPianoDiLavoro, inviaEmailLinkAccessi } from '../utils/email';
+import { inviaEmailNuovoPianoDiLavoro, inviaEmailLinkAccessi, inviaEmail } from '../utils/email';
 import { generaLinkAccessi, urlLinkAccessi } from '../utils/linkAccesso';
 import { getStaffByUser } from '../utils/staffHelper';
+import { issueGrant, statoGrant, revocaGrant, pdfUfficio, conteggioAccessi, ErroreFirma } from '../utils/foglioFirma';
 
 const router = Router();
 
@@ -770,6 +771,100 @@ router.delete('/:id/link-accessi', authenticateToken, authorizeRole('admin', 'co
     return res.json({ message: 'Link accessi revocato' });
   } catch (error: any) {
     return res.status(500).json({ message: 'Errore revoca link accessi', error: error?.message });
+  }
+});
+
+// ── FOGLIO FIRMA PROFESSIONISTA (link breve, senza account) ────────────────
+// GET /api/workplan/:id/foglio-firma?da&a — stato link + accessi confermati
+router.get('/:id/foglio-firma', authenticateToken, authorizeRole('admin', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const wp = await WorkPlan.findById(req.params.id).populate('staff', 'firstName lastName email phone');
+    if (!wp) return res.status(404).json({ message: 'Incarico non trovato' });
+    const staff = wp.staff as any;
+    const stato = await statoGrant(String(wp._id));
+    const da = req.query.da ? new Date(`${req.query.da}T00:00:00`) : null;
+    const a = req.query.a ? new Date(`${req.query.a}T23:59:59`) : null;
+    const accessi = da && a ? await conteggioAccessi(String(wp._id), da, a) : null;
+    return res.json({
+      ...stato,
+      accessiConfermatiPeriodo: accessi,
+      operatore: staff ? `${staff.firstName} ${staff.lastName}` : null,
+      operatoreEmail: staff?.email || null,
+      operatoreTelefono: staff?.phone || null,
+    });
+  } catch (error: any) {
+    const s = error instanceof ErroreFirma ? error.status : 500;
+    return res.status(s).json({ message: 'Errore stato foglio firma', error: error?.message });
+  }
+});
+
+// POST /api/workplan/:id/foglio-firma { da, a, ttlHours } — crea/rigenera link
+router.post('/:id/foglio-firma', authenticateToken, authorizeRole('admin', 'coordinator'), auditLog('workplan', 'UPDATE', req => req.params.id), async (req: Request, res: Response) => {
+  try {
+    const { da, a, ttlHours = 48 } = req.body || {};
+    const d0 = new Date(`${da}T00:00:00`), d1 = new Date(`${a}T23:59:59`);
+    if (!da || !a || isNaN(d0.getTime()) || isNaN(d1.getTime()) || d0 > d1) {
+      return res.status(400).json({ message: 'Periodo non valido (da / a richiesti)' });
+    }
+    const result = await issueGrant((req as any).user, req.params.id, d0, d1, Number(ttlHours));
+    return res.json(result);
+  } catch (error: any) {
+    const s = error instanceof ErroreFirma ? error.status : 500;
+    return res.status(s).json({ message: error instanceof ErroreFirma ? error.code : 'Errore creazione link firma', error: error?.message });
+  }
+});
+
+// POST /api/workplan/:id/foglio-firma/invia { url } — invia il link via email
+router.post('/:id/foglio-firma/invia', authenticateToken, authorizeRole('admin', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const url = String(req.body?.url || '');
+    if (!url.startsWith('https://') || !url.includes('/firma-presenze#')) {
+      return res.status(400).json({ message: 'URL link non valido' });
+    }
+    const wp = await WorkPlan.findById(req.params.id).populate('staff', 'firstName lastName email').populate('patient', 'firstName lastName');
+    const staff = wp?.staff as any;
+    if (!staff?.email) return res.status(400).json({ message: 'Il professionista non ha un indirizzo email' });
+    const paziente = wp?.patient as any;
+    await inviaEmail({
+      to: staff.email,
+      subject: 'Abbraccio — link per firmare il tuo foglio delle prestazioni',
+      html: `
+        <div style="font-family:Segoe UI,Arial,sans-serif;max-width:540px;margin:auto;padding:24px;border:1px solid #d9e2ec;border-radius:14px">
+          <h2 style="color:#146e72;margin-top:0">Firma il foglio delle prestazioni</h2>
+          <p>Buongiorno ${staff.firstName} ${staff.lastName},</p>
+          <p>puoi controllare e firmare il tuo foglio delle prestazioni${paziente ? ` (assistito: ${paziente.firstName} ${paziente.lastName})` : ''} dal link personale qui sotto.</p>
+          <p><strong>Non serve alcun account:</strong> all'apertura ti verrà chiesto un codice di verifica che arriverà a questo indirizzo email.</p>
+          <p style="text-align:center;margin:24px 0"><a href="${url}" style="background:#146e72;color:#fff;padding:13px 26px;border-radius:10px;text-decoration:none;font-weight:700">Apri e firma il foglio</a></p>
+          <p style="color:#64748b;font-size:0.82rem;word-break:break-all">${url}</p>
+          <p style="color:#94a3b8;font-size:0.78rem">Se il link è scaduto chiedine uno nuovo all'ufficio. Abbraccio Cure Domiciliari</p>
+        </div>`,
+    });
+    return res.json({ inviata: true });
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore invio email', error: error?.message });
+  }
+});
+
+// DELETE /api/workplan/:id/foglio-firma/:grantId — revoca il link
+router.delete('/:id/foglio-firma/:grantId', authenticateToken, authorizeRole('admin', 'coordinator'), auditLog('workplan', 'UPDATE', req => req.params.id), async (req: Request, res: Response) => {
+  try {
+    await revocaGrant(req.params.id, req.params.grantId);
+    return res.json({ message: 'Link firma revocato' });
+  } catch (error: any) {
+    const s = error instanceof ErroreFirma ? error.status : 500;
+    return res.status(s).json({ message: 'Errore revoca link firma', error: error?.message });
+  }
+});
+
+// GET /api/workplan/:id/foglio-firma/pdf — scarica il PDF firmato (ufficio)
+router.get('/:id/foglio-firma/pdf', authenticateToken, authorizeRole('admin', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const bytes = await pdfUfficio(req.params.id);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="foglio-firma-firmato.pdf"' });
+    return res.send(bytes);
+  } catch (error: any) {
+    const s = error instanceof ErroreFirma ? error.status : 500;
+    return res.status(s).json({ message: 'PDF firmato non disponibile', error: error?.message });
   }
 });
 

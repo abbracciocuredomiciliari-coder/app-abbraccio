@@ -388,6 +388,13 @@ router.get('/snapshot', authenticateToken, async (req: AuthRequest, res: Respons
       }
     }
 
+    // Conteggi distinti per i riquadri home "Pazienti"/"Professionisti":
+    // quante persone hanno almeno una consegna/attività collegata nei filtri.
+    // (Le liste complete sono caricate solo nelle schermate dedicate: mostrare
+    // 0 in home era ambiguo — qui il numero ha un significato definito.)
+    const distinctPatients = new Set(tutti.filter(i => scopeFilter(i, scopeSettori) && i.patientId).map(i => i.patientId)).size;
+    const distinctProfessionals = new Set(tutti.filter(i => scopeFilter(i, scopeSettori)).flatMap(i => i.professionalIds || [])).size;
+
     return res.json({
       items,
       totalResults,
@@ -397,7 +404,7 @@ router.get('/snapshot', authenticateToken, async (req: AuthRequest, res: Respons
       patients,
       registro,
       authorizedAreas: AREE,
-      summary: { sectors, statuses: { [scopeKey]: statuses }, tools },
+      summary: { sectors, statuses: { [scopeKey]: statuses }, tools, patients: distinctPatients, professionals: distinctProfessionals },
       detail,
       today,
       complete: false,

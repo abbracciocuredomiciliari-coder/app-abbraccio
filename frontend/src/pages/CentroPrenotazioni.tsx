@@ -7,6 +7,7 @@ import CalcolatorePreventivoListino, { RisultatoCalcolatore } from '../component
 import RicercaSelect from '../components/RicercaSelect';
 import { apriRegistroAccessi } from '../utils/registroAccessi';
 import { condividiWhatsAppLinkOperatore, inviaEmailLinkOperatore } from '../utils/linkOperatore';
+import FoglioFirmaPanel from '../components/FoglioFirmaPanel';
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getDaysInMonth(y: number, m: number) { return new Date(y, m + 1, 0).getDate(); }
 function getFirstDayOfMonth(y: number, m: number) { const d = new Date(y, m, 1).getDay(); return d === 0 ? 6 : d - 1; }
@@ -1334,6 +1335,12 @@ export default function CentroPrenotazioni() {
               </div>
               <p className="tw-text-[0.7rem] tw-text-slate-400 tw-m-0 tw-mt-1.5">Vuoto = mese corrente · include ore, lavori eseguiti e firme di operatore e paziente</p>
             </div>
+            {/* ── Foglio firma professionista (link breve, senza account) ── */}
+            {puoGestire && (
+              <div className="tw-mt-3">
+                <FoglioFirmaPanel workPlanId={dettaglioPiano._id} />
+              </div>
+            )}
             <div className="tw-flex tw-gap-2.5 tw-mt-6 tw-justify-end tw-flex-wrap">
               <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border tw-border-slate-200 tw-bg-white tw-cursor-pointer tw-text-slate-700 tw-font-semibold hover:tw-bg-slate-50" onClick={() => setDettaglioPiano(null)}>Chiudi</button>
               <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border tw-border-sky-200 tw-bg-sky-50 tw-cursor-pointer tw-text-sky-700 tw-font-semibold hover:tw-bg-sky-100 tw-flex tw-items-center tw-gap-1.5" onClick={() => copiaLink(dettaglioPiano._id)}>{copiedId === dettaglioPiano._id ? <CheckCircle size={14}/> : <Copy size={14}/>} Copia link</button>

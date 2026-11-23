@@ -26,6 +26,7 @@ const FirmaVerbaleEsterno = lazy(() => import('./pages/FirmaVerbaleEsterno'));
 const FirmaDocumento = lazy(() => import('./pages/FirmaDocumento'));
 const FirmaRitenuta = lazy(() => import('./pages/FirmaRitenuta'));
 const FirmaConsenso = lazy(() => import('./pages/FirmaConsenso'));
+const FirmaPresenze = lazy(() => import('./pages/FirmaPresenze'));
 const GestioneRitenute = lazy(() => import('./pages/GestioneRitenute'));
 const RicercaGlobale = lazy(() => import('./pages/RicercaGlobale'));
 
@@ -186,6 +187,15 @@ function AppShell() {
         reloaded = true;
         window.location.reload();
       });
+      // Rimuove registrazioni orfane di service-worker con percorso diverso
+      // (es. vecchi /sw.js): il browser le aggiorna periodicamente e produce
+      // l'errore 'Not found' in console.
+      navigator.serviceWorker.getRegistrations?.().then(regs => {
+        for (const r of regs) {
+          const url = r.active?.scriptURL || r.waiting?.scriptURL || r.installing?.scriptURL || '';
+          if (url && !url.endsWith('/service-worker.js')) r.unregister().catch(() => {});
+        }
+      }).catch(() => {});
       navigator.serviceWorker.register('/service-worker.js', { updateViaCache: 'none' })
         .then((registration) => {
           registration.update();
@@ -804,6 +814,7 @@ function AppShell() {
           <Route path="/firma-documento" element={<FirmaDocumento />} />
           <Route path="/firma-ritenuta" element={<FirmaRitenuta />} />
           <Route path="/firma-consenso" element={<FirmaConsenso />} />
+          <Route path="/firma-presenze" element={<FirmaPresenze />} />
 
           {/* Route privilegiati */}
           <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />

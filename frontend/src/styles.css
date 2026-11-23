@@ -1852,3 +1852,31 @@ button.ab-kpi:hover { box-shadow: var(--shadow-md); border-color: var(--gray-300
      ma sempre utilizzabile su schermi stretti. */
   .content [style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
 }
+
+/* ── Menu "Altre azioni" (Personale e righe dense) ──────────────────────────
+   Raccoglie le azioni secondarie in un menu a scomparsa per non far sbordare
+   la riga oltre la larghezza dello schermo. */
+.abbr-altre-azioni { position: relative; display: inline-block; }
+.abbr-altre-azioni > summary {
+  list-style: none; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 40px; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+  font-weight: 600; font-size: 0.88rem; white-space: nowrap; user-select: none;
+}
+.abbr-altre-azioni > summary::-webkit-details-marker { display: none; }
+.abbr-altre-azioni[open] > summary { filter: brightness(0.92); }
+.abbr-altre-azioni-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
+  display: flex; flex-wrap: wrap; gap: 8px; min-width: min(420px, 90vw);
+  padding: 12px; background: #fff; border: 1px solid #d9e2ec;
+  border-radius: 12px; box-shadow: 0 14px 34px rgba(15, 40, 60, 0.18);
+}
+.abbr-altre-azioni-menu button { min-height: 40px; }
+@media (max-width: 640px) {
+  .abbr-altre-azioni { display: block; width: 100%; }
+  .abbr-altre-azioni > summary { width: 100%; justify-content: center; }
+  .abbr-altre-azioni-menu { position: static; min-width: 0; box-shadow: none; margin-top: 8px; }
+}
+
+/* Spazio riservato ai widget flottanti (Abbraccino + promemoria) in fondo
+   alla pagina: il contenuto resta raggiungibile e non finisce coperto. */
+.content { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }

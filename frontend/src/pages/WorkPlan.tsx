@@ -6,6 +6,7 @@ import { useModalita } from '../context/ModalitaContext';
 import RicercaSelect from '../components/RicercaSelect';
 import { apriRegistroAccessi } from '../utils/registroAccessi';
 import { condividiWhatsAppLinkOperatore } from '../utils/linkOperatore';
+import FoglioFirmaPanel from '../components/FoglioFirmaPanel';
 import EsamiStrumentali from './EsamiStrumentali';
 import {
   Calendar,
@@ -1740,6 +1741,9 @@ function WorkPlan() {
                 )}
               </>
             )}
+            <div style={{ marginTop: 16 }}>
+              <FoglioFirmaPanel workPlanId={linkModal._id} />
+            </div>
           </div>
         </div>
       )}

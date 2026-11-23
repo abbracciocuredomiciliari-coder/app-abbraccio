@@ -27,6 +27,7 @@ export default function PromemoriaConsegne() {
   const [items, setItems] = useState<PromItem[]>([]);
   const [alertOrario, setAlertOrario] = useState<PromItem[]>([]);
   const [nascostoFino, setNascostoFino] = useState<number>(0);
+  const [ridotto, setRidotto] = useState(false);
   const notificati = useRef<Set<string>>(new Set());
 
   const carica = useCallback(async () => {
@@ -100,9 +101,18 @@ export default function PromemoriaConsegne() {
         </div>
       )}
 
+      {/* Banner ridotto a pillola compatta (non copre il contenuto in basso) */}
+      {visibile && alertOrario.length === 0 && ridotto && (
+        <button onClick={() => setRidotto(false)} aria-label={`Mostra promemoria: ${items.length} cose da fare oggi`}
+          style={{ position: 'fixed', left: 16, bottom: 'calc(16px + env(safe-area-inset-bottom))', zIndex: 9000, width: 52, height: 52, borderRadius: '50%', border: '2px solid #f59e0b', background: '#fff', cursor: 'pointer', boxShadow: '0 8px 22px rgba(0,0,0,0.2)', fontSize: '1.3rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          🔔
+          <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, background: '#dc2626', color: '#fff', fontSize: '0.7rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>{items.length}</span>
+        </button>
+      )}
+
       {/* Banner "oggi da fare" — sempre visibile finché ci sono cose in giornata */}
-      {visibile && alertOrario.length === 0 && (
-        <div style={{ position: 'fixed', left: 16, bottom: 16, zIndex: 9000, background: '#fff', border: '2px solid #f59e0b', borderRadius: 14, boxShadow: '0 10px 30px rgba(0,0,0,0.18)', padding: '10px 14px', maxWidth: 340 }}>
+      {visibile && alertOrario.length === 0 && !ridotto && (
+        <div style={{ position: 'fixed', left: 16, bottom: 'calc(16px + env(safe-area-inset-bottom))', zIndex: 9000, background: '#fff', border: '2px solid #f59e0b', borderRadius: 14, boxShadow: '0 10px 30px rgba(0,0,0,0.18)', padding: '10px 14px', maxWidth: 340 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: '1.2rem' }}>🔔</span>
             <div style={{ flex: 1 }}>
@@ -121,6 +131,9 @@ export default function PromemoriaConsegne() {
             </button>
             <button onClick={() => setNascostoFino(Date.now() + NASCOSTO_PER_MS)} style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}>
               Ricordami dopo
+            </button>
+            <button onClick={() => setRidotto(true)} aria-label="Riduci promemoria a icona" title="Riduci a icona" style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}>
+              —
             </button>
           </div>
         </div>

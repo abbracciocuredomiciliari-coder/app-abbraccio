@@ -26,9 +26,42 @@ const ROUTE_LABELS: Record<string, string> = {
   '/compenso-incarichi': 'Compenso',
   '/esami-strumentali': 'Esami Strumentali',
   '/richieste-presidi': 'Richieste Presidi',
-  '/protocolli-procedure': 'Protocolli e Procedure',
   '/piani-lavorativi': 'Piani Lavorativi',
+  '/consegne': 'Consegne e attività',
+  '/gestione': 'Gestione completa',
+  '/centro-prenotazioni': 'Centro Prenotazioni',
+  '/assegnazione-pai': 'Assegnazione',
+  '/trova-operatori': 'Trova operatori',
+  '/amministrazione': 'Amministrazione',
+  '/gestione-fatturazione': 'Gestione fatturazione',
+  '/gestione-ritenute': 'Gestione ritenute',
+  '/archivio-fatture': 'Archivio fatture',
+  '/archivio-preventivi': 'Archivio preventivi',
+  '/preventivo-veloce': 'Preventivo veloce',
+  '/tariffario': 'Tariffario',
+  '/badanti-intermediazione': 'Calcolatore CCNL',
+  '/archivi-intermediazione': 'Archivi intermediazione',
+  '/gestione-richieste': 'Gestione richieste',
+  '/gestione-contratti': 'Contratti',
+  '/riunioni-colloquio': 'Riunioni colloquio',
+  '/protocolli-procedure': 'Protocolli e procedure',
+  '/checklist-hub': 'Check List',
+  '/report-consegne': 'Report consegne',
+  '/storico-cliniche': 'Storico cartelle',
+  '/telemedicina': 'Telemedicina',
+  '/relazioni-firmate': 'Relazioni firmate',
+  '/verbali-equipe': 'Verbali équipe',
+  '/archivio-email': 'Archivio email',
+  '/chat': 'Chat',
+  '/bacheca': 'Bacheca',
+  '/ricerca': 'Ricerca',
+  '/siti-web': 'Siti web',
+  '/gestione-consensi-gdpr': 'Consensi GDPR',
+  '/esportazione-siat': 'Rendicontazione SIAT',
 };
+
+// Slug di fallback leggibile: "mia-pagina" → "Mia pagina" (niente slug con trattini)
+const slugLabel = (s: string) => s.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
 export default function Breadcrumb() {
   const location = useLocation();
@@ -60,7 +93,7 @@ export default function Breadcrumb() {
     currentPath += `/${segment}`;
     // Rimuovi eventuali ID dalle route dinamiche
     const cleanPath = currentPath.replace(/\/[a-f0-9]{24}$/i, '');
-    const label = ROUTE_LABELS[cleanPath] || ROUTE_LABELS[currentPath] || segment.charAt(0).toUpperCase() + segment.slice(1);
+    const label = ROUTE_LABELS[cleanPath] || ROUTE_LABELS[currentPath] || slugLabel(segment);
     
     items.push({
       label,
