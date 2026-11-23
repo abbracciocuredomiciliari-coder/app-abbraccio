@@ -930,9 +930,16 @@ function WorkPlan() {
   // Genera HTML per il PDF export
   const generaHTMLExport = () => {
     if (!exportDataModal) return '';
+    const cellaFirme = (acc: any) => {
+      const parti: string[] = [];
+      if (acc.firmaOperatore) parti.push(`<img src="${acc.firmaOperatore}" style="height:34px;display:block;margin-bottom:2px" alt=""/><span style="font-size:9px;color:#555">operatore</span>`);
+      if (acc.firmaPaziente) parti.push(`<img src="${acc.firmaPaziente}" style="height:34px;display:block;margin-bottom:2px" alt=""/><span style="font-size:9px;color:#555">${acc.nomeFirmatarioPaziente || 'paziente'}${acc.ruoloFirmatario ? ` (${acc.ruoloFirmatario})` : ''}</span>`);
+      return parti.length ? parti.join('<div style="height:6px"></div>') : '—';
+    };
     const righe = exportDataModal.accessi.map((acc: any) => `<tr>
       <td>${acc.data}</td><td>${acc.oraEntrata}</td><td>${acc.oraUscita || '—'}</td>
-      <td>${acc.durataOre}</td><td>${acc.note || '—'}</td>
+      <td>${acc.durataOre}</td><td>${acc.note || '—'}</td><td>${acc.compenso || '—'}</td>
+      <td>${cellaFirme(acc)}</td>
     </tr>`).join('');
     return `<html><head><title>Registro Accessi</title>
     <style>
@@ -941,25 +948,26 @@ function WorkPlan() {
       h2{font-size:14px;color:#444;margin:0 0 16px}
       table{width:100%;border-collapse:collapse;margin-top:16px}
       th{background:var(--brand-700);color:#fff;padding:8px;text-align:left;font-size:11px}
-      td{padding:7px 8px;border-bottom:1px solid #e2e8f0;font-size:11px}
+      td{padding:7px 8px;border-bottom:1px solid #e2e8f0;font-size:11px;vertical-align:top}
       tr:nth-child(even) td{background:#f8fafc}
       .riepilogo{margin-top:20px;background:#f1f5f9;padding:12px;border-radius:6px}
       .riepilogo p{margin:4px 0}
       @media print{body{margin:0}}
     </style></head><body>
-    <h1>Registro Accessi — ${exportDataModal.piano.paziente}</h1>
+    <h1>Registro Accessi e Foglio Firme — ${exportDataModal.piano.paziente}</h1>
     <h2>Operatore: ${exportDataModal.piano.operatore} (${exportDataModal.piano.ruoloOperatore})</h2>
     <p><strong>Attività:</strong> ${exportDataModal.piano.task}</p>
     <p><strong>Periodo:</strong> ${exportDataModal.periodo.da} — ${exportDataModal.periodo.a}</p>
     <table>
       <thead><tr>
-        <th>Data</th><th>Entrata</th><th>Uscita</th><th>Durata</th><th>Note</th>
+        <th>Data</th><th>Entrata</th><th>Uscita</th><th>Durata</th><th>Note / lavori eseguiti</th><th>Compenso</th><th>Firme</th>
       </tr></thead>
       <tbody>${righe}</tbody>
     </table>
     <div class="riepilogo">
       <p><strong>Totale accessi:</strong> ${exportDataModal.riepilogo.totaleAccessi}</p>
       <p><strong>Ore totali:</strong> ${exportDataModal.riepilogo.oreTotali}</p>
+      <p><strong>Compenso totale:</strong> ${exportDataModal.riepilogo.compensoTotale || '—'}</p>
     </div>
     </body></html>`;
   };
