@@ -201,26 +201,34 @@ export function generaDocumentoPDF(doc: any): Promise<Buffer> {
         ? (Number(doc.totale) || imponibileCalc)
         : (Number(doc.imponibile) || imponibileCalc);
       const totaleIva = isBadante ? 0 : (Number(doc.totaleIva) || ivaCalc);
-      const totaleLordo = Math.round((imponibile + totaleIva) * 100) / 100;
+      const importoBollo = isBadante ? 0 : (Number(doc.importoBollo) || 0);
+      const totaleLordo = Math.round((imponibile + totaleIva + importoBollo) * 100) / 100;
       const haIva = totaleIva > 0.004;
+      const haBollo = importoBollo > 0.004;
+      const boxH = haIva ? (haBollo ? 86 : 72) : (haBollo ? 59 : 45);
       if (hasOre && totaleOre > 0) {
         pdf.font('Helvetica-Bold').fontSize(10).fillColor('#1e4d8c')
           .text(`Totale ore preventivo: ${String(Math.round(totaleOre * 100) / 100).replace('.', ',')} h`, 50, totalY + 16, { width: 300 });
       }
-      pdf.rect(360, totalY, 200, haIva ? 72 : 45).fillAndStroke('#f0fdf4', '#16a34a');
+      pdf.rect(360, totalY, 200, boxH).fillAndStroke('#f0fdf4', '#16a34a');
       if (haIva) {
         pdf.font('Helvetica').fontSize(9).fillColor('#166534')
           .text(`Imponibile: ${formatEuro(imponibile)}`, 370, totalY + 8, { width: 180, align: 'left' });
         pdf.text(`IVA: ${formatEuro(totaleIva)}`, 370, totalY + 22, { width: 180, align: 'left' });
-        pdf.font('Helvetica-Bold').fontSize(10).fillColor('#166534').text(totaleLabel, 370, totalY + 38, { width: 130, align: 'left' });
-        pdf.font('Helvetica-Bold').fontSize(18).fillColor('#166534').text(formatEuro(totaleLordo), 370, totalY + 50, { width: 180, align: 'right' });
+        if (haBollo) pdf.text(`Imposta di bollo: ${formatEuro(importoBollo)}`, 370, totalY + 36, { width: 180, align: 'left' });
+        pdf.font('Helvetica-Bold').fontSize(10).fillColor('#166534').text(totaleLabel, 370, totalY + (haBollo ? 52 : 38), { width: 130, align: 'left' });
+        pdf.font('Helvetica-Bold').fontSize(18).fillColor('#166534').text(formatEuro(totaleLordo), 370, totalY + (haBollo ? 64 : 50), { width: 180, align: 'right' });
       } else {
-        pdf.font('Helvetica-Bold').fontSize(10).fillColor('#166534').text(totaleLabel, 370, totalY + 8, { width: 130, align: 'left' });
-        pdf.font('Helvetica-Bold').fontSize(18).fillColor('#166534').text(formatEuro(totaleLordo), 370, totalY + 22, { width: 180, align: 'right' });
+        if (haBollo) {
+          pdf.font('Helvetica').fontSize(9).fillColor('#166534')
+            .text(`Imponibile: ${formatEuro(imponibile)} · Imposta di bollo assolta in modo virtuale: ${formatEuro(importoBollo)}`, 370, totalY + 6, { width: 180, align: 'left' });
+        }
+        pdf.font('Helvetica-Bold').fontSize(10).fillColor('#166534').text(totaleLabel, 370, totalY + (haBollo ? 20 : 8), { width: 130, align: 'left' });
+        pdf.font('Helvetica-Bold').fontSize(18).fillColor('#166534').text(formatEuro(totaleLordo), 370, totalY + (haBollo ? 32 : 22), { width: 180, align: 'right' });
       }
 
       // ─── Costo mensile stimato (Intermediazioni / badanti) — evidenziato a parte dal totale una tantum
-      let noteY = totalY + (haIva ? 92 : 65);
+      let noteY = totalY + boxH + 20;
       const totaleMensile = Number(doc.totaleMensileStimato) || 0;
       if (totaleMensile > 0) {
         if (noteY + 50 > 740) {

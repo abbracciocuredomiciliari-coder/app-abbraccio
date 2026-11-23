@@ -123,15 +123,37 @@ const FABBISOGNI_OPTIONS: Record<MacroCategoria, {
         { value: 'altro', label: 'Altro (specificare in note)' },
     ],
 };
-const GIORNI_DEFAULT = [
-    { giorno: 1, label: 'Lun', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
-    { giorno: 2, label: 'Mar', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
-    { giorno: 3, label: 'Mer', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
-    { giorno: 4, label: 'Gio', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
-    { giorno: 5, label: 'Ven', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
-    { giorno: 6, label: 'Sab', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
-    { giorno: 0, label: 'Dom', attivo: false, accessiAlGiorno: 1, minutiPerAccesso: 60, orario: '' },
+// Fascia oraria di un giorno: ogni giorno attivo puo' avere piu' fasce
+// (es. 9-10 OSS, 13-14 infermiere, 20-7 notturno) anche di tipologie diverse.
+interface FasciaOraria {
+    orario: string;        // "HH:mm" inizio
+    minuti: number;        // durata in minuti (assistenziale: ore accesso; prestazionale: durata prestazione)
+    prestazione: string;   // tipologia del turno
+}
+interface GiornoPiano {
+    giorno: number;
+    label: string;
+    attivo: boolean;
+    fasce: FasciaOraria[];
+}
+const TIPOLOGIE_TURNO = ['Assistenza OSS', 'Infermieristico', 'Fisioterapia', 'Notturno', 'Medico', 'Altro'];
+const GIORNI_DEFAULT: GiornoPiano[] = [
+    { giorno: 1, label: 'Lun', attivo: false, fasce: [] },
+    { giorno: 2, label: 'Mar', attivo: false, fasce: [] },
+    { giorno: 3, label: 'Mer', attivo: false, fasce: [] },
+    { giorno: 4, label: 'Gio', attivo: false, fasce: [] },
+    { giorno: 5, label: 'Ven', attivo: false, fasce: [] },
+    { giorno: 6, label: 'Sab', attivo: false, fasce: [] },
+    { giorno: 0, label: 'Dom', attivo: false, fasce: [] },
 ];
+// Orario di fine fascia calcolato (gestisce il passaggio di mezzanotte: 20:00 + 11h → 07:00)
+function fineFascia(orario: string, minuti: number): string {
+    if (!orario) return '';
+    const [h, m] = orario.split(':').map(Number);
+    if (isNaN(h) || isNaN(m)) return '';
+    const t = (h * 60 + m + minuti) % 1440;
+    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
 // Sezione numerata del form incarico — stesso stile delle card gestionale
 function SezioneIncarico({ n, titolo, hint, children }: { n: number; titolo: string; hint?: string; children: ReactNode }) {
     return (<div className="tw-bg-white tw-rounded-2xl tw-border tw-border-slate-100 tw-shadow-sm tw-p-5">
@@ -476,25 +498,23 @@ export default function CentroPrenotazioni() {
         setPiani(r.data);
     }
     catch { /***/ } };
-    const resetFPiano = () => { setFpTipo('prestazionale'); setFpTask(''); setFpDate(''); setFpFine(''); setFpTime(''); setFpDur(60); setFpOre(1); setFpPaz(''); setFpStaff(''); setFpCats([]); setFpNotes(''); setFpCompenso('nessuno'); setFpTariffa(0); setFpCostoOrario(0); setFpCosto(0); setFpTariffarioSel(''); setFpGiorni(GIORNI_DEFAULT.map(g => ({ ...g }))); setFpMacroCats({ infermieristico: false, riabilitativo: false, medico_specialistiche: false }); setFpFabbisogni({ infermieristico: [], riabilitativo: [], medico_specialistiche: [] }); setFpStaffPerCat({ infermieristico: '', riabilitativo: '', medico_specialistiche: '' }); };
+    const resetFPiano = () => { setFpTipo('prestazionale'); setFpTask(''); setFpDate(''); setFpFine(''); setFpTime(''); setFpDur(60); setFpOre(1); setFpPaz(''); setFpStaff(''); setFpCats([]); setFpNotes(''); setFpCompenso('nessuno'); setFpTariffa(0); setFpCostoOrario(0); setFpCosto(0); setFpTariffarioSel(''); setFpGiorni(GIORNI_DEFAULT.map(g => ({ ...g, fasce: [] }))); setFpMacroCats({ infermieristico: false, riabilitativo: false, medico_specialistiche: false }); setFpFabbisogni({ infermieristico: [], riabilitativo: [], medico_specialistiche: [] }); setFpStaffPerCat({ infermieristico: '', riabilitativo: '', medico_specialistiche: '' }); };
 
     // Occorrenze di ciascun giorno selezionato nel periodo (data inizio → data fine)
     const occSingoloGiorno = useMemo(() => {
         const m = new Map<number, number>();
-        fpGiorni.filter(g => g.attivo).forEach(g => m.set(g.giorno, contaOccorrenzeGiorni(fpDate, fpFine, [g])));
+        fpGiorni.filter(g => g.attivo).forEach(g => m.set(g.giorno, contaOccorrenzeGiorni(fpDate, fpFine, [{ giorno: g.giorno, attivo: true }])));
         return m;
     }, [fpDate, fpFine, fpGiorni]);
     const giorniAttiviPiano = fpGiorni.filter(g => g.attivo);
-    // Accessi totali nel periodo: prestazionale conta anche accessiAlGiorno, assistenziale 1 accesso/giorno
+    // Accessi totali nel periodo: ogni fascia oraria conta un accesso per ogni occorrenza del giorno
     const accessiPiano = giorniAttiviPiano.length > 0
-        ? giorniAttiviPiano.reduce((s, g) => s + (occSingoloGiorno.get(g.giorno) || 0) * (fpTipo === 'prestazionale' ? Math.max(1, g.accessiAlGiorno) : 1), 0)
+        ? giorniAttiviPiano.reduce((s, g) => s + (occSingoloGiorno.get(g.giorno) || 0) * Math.max(1, g.fasce.length), 0)
         : 1;
-    // Ore totali nel periodo: per assistenziale somma le ore di ogni singolo giorno (possono essere distinte)
-    const oreTotaliPiano = fpTipo === 'assistenziale'
-        ? (giorniAttiviPiano.length > 0
-            ? Math.round(giorniAttiviPiano.reduce((s, g) => s + (occSingoloGiorno.get(g.giorno) || 0) * ((g.minutiPerAccesso || 60) / 60), 0) * 100) / 100
-            : fpOre)
-        : accessiPiano;
+    // Ore totali nel periodo: somma delle ore di ogni fascia di ogni giorno attivo
+    const oreTotaliPiano = giorniAttiviPiano.length > 0
+        ? Math.round(giorniAttiviPiano.reduce((s, g) => s + (occSingoloGiorno.get(g.giorno) || 0) * g.fasce.reduce((sf, f) => sf + f.minuti / 60, 0), 0) * 100) / 100
+        : (fpTipo === 'assistenziale' ? fpOre : 1);
     const compensoTotalePiano = fpCompenso === 'orario' ? oreTotaliPiano * fpTariffa : fpCompenso === 'fisso' ? accessiPiano * fpTariffa : 0;
     const opzioniPazienti = useMemo(() => pazienti.map(p => ({ value: p._id, label: `${p.firstName} ${p.lastName}` })), [pazienti]);
     const opzioniStaff = useMemo(() => staff.map(s => ({ value: s._id, label: `${s.firstName} ${s.lastName}`, sub: s.role })), [staff]);
@@ -569,8 +589,9 @@ export default function CentroPrenotazioni() {
         setFpCosto(w.costoPrestazione || 0);
         setFpTariffarioSel('');
         setFpGiorni(GIORNI_DEFAULT.map(g => {
-            const ex = (w.giorniSettimana || []).find((x: any) => x.giorno === g.giorno);
-            return ex ? { ...g, attivo: true, accessiAlGiorno: ex.accessiAlGiorno || 1, minutiPerAccesso: ex.minutiPerAccesso || 60, orario: ex.orario || w.time || '' } : { ...g };
+            const fasceGiorno = (w.giorniSettimana || []).filter((x: any) => x.giorno === g.giorno)
+                .map((x: any) => ({ orario: x.orario || w.time || '', minuti: x.minutiPerAccesso || w.duration || 60, prestazione: x.prestazione || '' }));
+            return fasceGiorno.length > 0 ? { ...g, attivo: true, fasce: fasceGiorno } : { ...g };
         }));
         const mc = w.macroCategorie || [];
         setFpMacroCats({ infermieristico: mc.includes('infermieristico'), riabilitativo: mc.includes('riabilitativo'), medico_specialistiche: mc.includes('medico_specialistiche') });
@@ -620,7 +641,11 @@ export default function CentroPrenotazioni() {
             }
             setSavingPiano(true);
             try {
-                const giorniAttivi = fpGiorni.filter(g => g.attivo).map(g => ({ giorno: g.giorno, accessiAlGiorno: g.accessiAlGiorno, minutiPerAccesso: g.minutiPerAccesso, orario: g.orario || fpTime || undefined }));
+                const giorniAttivi = fpGiorni.filter(g => g.attivo).flatMap(g =>
+                    (g.fasce.length > 0 ? g.fasce : [{ orario: '', minuti: fpDur || 60, prestazione: '' }]).map(f => ({
+                        giorno: g.giorno, accessiAlGiorno: 1, minutiPerAccesso: f.minuti || fpDur || 60,
+                        orario: f.orario || fpTime || undefined, prestazione: f.prestazione || undefined,
+                    })));
                 const allFabbisogniLabels: string[] = [];
                 macroSel.forEach(cat => { const labels = fpFabbisogni[cat].map(f => { const opt = FABBISOGNI_OPTIONS[cat].find(o => o.value === f); return opt ? `${MACRO_CATEGORIE_LABELS[cat].label.split(' ')[1]}: ${opt.label}` : f; }); allFabbisogniLabels.push(...labels); });
                 const payload = {
@@ -657,10 +682,14 @@ export default function CentroPrenotazioni() {
             }
             setSavingPiano(true);
             try {
-                const giorniAttivi = fpGiorni.filter(g => g.attivo).map(g => ({ giorno: g.giorno, accessiAlGiorno: g.accessiAlGiorno, minutiPerAccesso: g.minutiPerAccesso, orario: g.orario || fpTime || undefined }));
+                const giorniAttivi = fpGiorni.filter(g => g.attivo).flatMap(g =>
+                    (g.fasce.length > 0 ? g.fasce : [{ orario: '', minuti: fpOre * 60, prestazione: '' }]).map(f => ({
+                        giorno: g.giorno, accessiAlGiorno: 1, minutiPerAccesso: f.minuti || fpOre * 60,
+                        orario: f.orario || fpTime || undefined, prestazione: f.prestazione || undefined,
+                    })));
                 const isOrario = fpCompenso === 'orario' && fpCostoOrario > 0;
                 const oreTotaliPeriodo = oreTotaliPiano;
-                const durataDefault = giorniAttiviPiano.length > 0 ? (giorniAttiviPiano[0].minutiPerAccesso || 60) : fpOre * 60;
+                const durataDefault = giorniAttiviPiano.length > 0 ? (giorniAttiviPiano[0].fasce[0]?.minuti || 60) : fpOre * 60;
                 const payload = { type: fpTipo, categories: fpCats, patient: fpPaz, staff: fpStaff || undefined, task: fpTask, date: fpDate, dataFine: fpFine || undefined, time: fpTime || undefined, duration: durataDefault, notes: fpNotes || undefined, giorniSettimana: giorniAttivi.length > 0 ? giorniAttivi : undefined, tipoCompenso: fpCompenso, tariffa: fpCompenso !== 'nessuno' ? fpTariffa : 0, costoPrestazione: fpCosto > 0 ? fpCosto : 0, costoOrario: isOrario ? fpCostoOrario : 0 };
                 const planId = editingPiano ? editingPiano._id : (await api.post('/workplan', payload)).data._id;
                 if (editingPiano) await api.patch(`/workplan/${editingPiano._id}`, payload);
@@ -1292,27 +1321,35 @@ export default function CentroPrenotazioni() {
                 <div>
                   <label className="tw-font-semibold tw-text-sm tw-block tw-mb-2">Giorni e orari della settimana</label>
                   <div className="tw-grid tw-gap-1.5">
-                    {fpGiorni.map((g, i) => (<div className={`tw-flex tw-items-center tw-gap-3 tw-flex-wrap tw-rounded-lg tw-border tw-py-2 tw-px-3 tw-transition-colors ${g.attivo ? 'tw-border-brand-300 tw-bg-brand-50' : 'tw-border-slate-200 tw-bg-white'}`} key={g.giorno}>
-                        <label className="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer tw-m-0 tw-min-w-[64px]">
-                          <input type="checkbox" checked={g.attivo} onChange={() => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, attivo: !x.attivo, orario: x.orario || fpTime, minutiPerAccesso: !x.attivo && (x.minutiPerAccesso || 60) === 60 && fpOre !== 1 ? Math.round(fpOre * 60) : x.minutiPerAccesso } : x))} className="tw-w-4 tw-h-4 tw-cursor-pointer"/>
-                          <span className={`tw-text-sm ${g.attivo ? 'tw-font-bold tw-text-brand-800' : 'tw-text-slate-500'}`}>{g.label}</span>
-                        </label>
-                        {g.attivo && (<>
-                          <label className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-slate-600 tw-m-0">🕐
-                            <input type="time" value={g.orario} onChange={e => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, orario: e.target.value } : x))} className="tw-py-1 tw-px-1.5 tw-rounded-md tw-border tw-border-slate-300 tw-text-xs tw-bg-white"/>
+                    {fpGiorni.map((g, i) => (<div className={`tw-rounded-lg tw-border tw-py-2 tw-px-3 tw-transition-colors ${g.attivo ? 'tw-border-brand-300 tw-bg-brand-50' : 'tw-border-slate-200 tw-bg-white'}`} key={g.giorno}>
+                        <div className="tw-flex tw-items-center tw-gap-3 tw-flex-wrap">
+                          <label className="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer tw-m-0 tw-min-w-[64px]">
+                            <input type="checkbox" checked={g.attivo} onChange={() => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, attivo: !x.attivo, fasce: !x.attivo && x.fasce.length === 0 ? [{ orario: fpTime, minuti: fpTipo === 'assistenziale' ? Math.round(fpOre * 60) : (fpDur || 60), prestazione: '' }] : x.fasce } : x))} className="tw-w-4 tw-h-4 tw-cursor-pointer"/>
+                            <span className={`tw-text-sm ${g.attivo ? 'tw-font-bold tw-text-brand-800' : 'tw-text-slate-500'}`}>{g.label}</span>
                           </label>
-                          {fpTipo === 'assistenziale' ? (
-                            <label className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-slate-600 tw-m-0">⏱
-                              <input type="number" min={0.5} step={0.5} max={24} value={(g.minutiPerAccesso || 60) / 60} onChange={e => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, minutiPerAccesso: Math.round((parseFloat(e.target.value) || 1) * 60) } : x))} className="tw-w-14 tw-py-1 tw-px-1.5 tw-rounded-md tw-border tw-border-slate-300 tw-text-xs tw-bg-white"/>
-                              h/accesso
-                            </label>
-                          ) : (
-                            <label className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-slate-600 tw-m-0">accessi/giorno:
-                              <input type="number" min={1} max={10} value={g.accessiAlGiorno} onChange={e => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, accessiAlGiorno: Math.max(1, parseInt(e.target.value) || 1) } : x))} className="tw-w-14 tw-py-1 tw-px-1.5 tw-rounded-md tw-border tw-border-slate-300 tw-text-xs tw-bg-white"/>
-                            </label>
-                          )}
-                          {(occSingoloGiorno.get(g.giorno) || 0) > 0 && <span className="tw-text-[0.65rem] tw-text-slate-400">×{occSingoloGiorno.get(g.giorno)} volte nel periodo</span>}
-                        </>)}
+                          {g.attivo && (occSingoloGiorno.get(g.giorno) || 0) > 0 && <span className="tw-text-[0.65rem] tw-text-slate-400">×{occSingoloGiorno.get(g.giorno)} volte nel periodo</span>}
+                        </div>
+                        {g.attivo && (
+                          <div className="tw-flex tw-flex-col tw-gap-1.5 tw-mt-2 tw-pl-6">
+                            {g.fasce.map((f, fi) => (<div className="tw-flex tw-items-center tw-gap-2 tw-flex-wrap" key={fi}>
+                                <label className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-slate-600 tw-m-0">🕐
+                                  <input type="time" value={f.orario} onChange={e => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, fasce: x.fasce.map((y, k) => k === fi ? { ...y, orario: e.target.value } : y) } : x))} className="tw-py-1 tw-px-1.5 tw-rounded-md tw-border tw-border-slate-300 tw-text-xs tw-bg-white"/>
+                                </label>
+                                {fpTipo === 'assistenziale' && (
+                                  <label className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-slate-600 tw-m-0">⏱
+                                    <input type="number" min={0.5} step={0.5} max={24} value={f.minuti / 60} onChange={e => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, fasce: x.fasce.map((y, k) => k === fi ? { ...y, minuti: Math.round((parseFloat(e.target.value) || 1) * 60) } : y) } : x))} className="tw-w-14 tw-py-1 tw-px-1.5 tw-rounded-md tw-border tw-border-slate-300 tw-text-xs tw-bg-white"/>
+                                    h{f.orario && <span className="tw-text-slate-400">→ {fineFascia(f.orario, f.minuti)}</span>}
+                                  </label>
+                                )}
+                                <select value={f.prestazione} onChange={e => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, fasce: x.fasce.map((y, k) => k === fi ? { ...y, prestazione: e.target.value } : y) } : x))} className="tw-py-1 tw-px-1.5 tw-rounded-md tw-border tw-border-slate-300 tw-text-xs tw-bg-white tw-text-slate-600">
+                                  <option value="">Tipologia…</option>
+                                  {TIPOLOGIE_TURNO.map(t => <option key={t} value={t}>{t}</option>)}
+                                </select>
+                                {g.fasce.length > 1 && <button type="button" title="Rimuovi fascia" onClick={() => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, fasce: x.fasce.filter((_, k) => k !== fi) } : x))} className="tw-border-0 tw-bg-transparent tw-cursor-pointer tw-text-red-400 hover:tw-text-red-600 tw-text-xs tw-p-0">✕</button>}
+                              </div>))}
+                            <button type="button" onClick={() => setFpGiorni(prev => prev.map((x, j) => j === i ? { ...x, fasce: [...x.fasce, { orario: '', minuti: fpTipo === 'assistenziale' ? Math.round(fpOre * 60) : (fpDur || 60), prestazione: '' }] } : x))} className="tw-self-start tw-py-1 tw-px-2.5 tw-rounded-md tw-border tw-border-dashed tw-border-brand-300 tw-bg-white tw-cursor-pointer tw-text-brand-700 tw-text-xs tw-font-semibold hover:tw-bg-brand-50 tw-transition-colors">+ fascia oraria</button>
+                          </div>
+                        )}
                       </div>))}
                   </div>
                   {giorniAttiviPiano.length > 0 && fpDate && (
@@ -1382,7 +1419,18 @@ export default function CentroPrenotazioni() {
               {(dettaglioPiano.categories || []).length > 0 && <div><strong>Categorie/fabbisogni:</strong> {(dettaglioPiano.categories || []).join(', ')}</div>}
               <div><strong>Operatore:</strong> {dettaglioPiano.staff?.firstName ? `${dettaglioPiano.staff.firstName} ${dettaglioPiano.staff.lastName} — ${dettaglioPiano.staff.role || ''}` : 'Da assegnare'}</div>
               <div><strong>Periodo:</strong> {new Date(dettaglioPiano.date).toLocaleDateString('it-IT')}{dettaglioPiano.dataFine ? ` → ${new Date(dettaglioPiano.dataFine).toLocaleDateString('it-IT')}` : ''}{dettaglioPiano.time ? ` · ore ${dettaglioPiano.time}` : ''}{dettaglioPiano.duration ? ` · ${formatOreMinuti(dettaglioPiano.duration)}` : ''}</div>
-              {(dettaglioPiano.giorniSettimana || []).length > 0 && <div><strong>Giorni ricorrenti:</strong> {(dettaglioPiano.giorniSettimana || []).map((g: any) => `${GIORNI_SETT[(g.giorno + 6) % 7]}${g.orario || dettaglioPiano.time ? ` ${g.orario || dettaglioPiano.time}` : ''}${dettaglioPiano.type === 'assistenziale' && g.minutiPerAccesso ? ` (${formatOreMinuti(g.minutiPerAccesso)})` : ''}`).join(' · ')}</div>}
+              {(dettaglioPiano.giorniSettimana || []).length > 0 && (
+                <div><strong>Giorni e orari:</strong>
+                  <ul className="tw-m-0 tw-mt-1 tw-pl-4">
+                    {GIORNI_SETT.map((lbl, idx) => {
+                      const gN = (idx + 1) % 7; // GIORNI_SETT[0]=Lun → giorno 1
+                      const fasce = (dettaglioPiano.giorniSettimana || []).filter((g: any) => g.giorno === gN);
+                      if (fasce.length === 0) return null;
+                      return (<li key={gN}>{lbl}: {fasce.map((g: any) => `${g.orario || dettaglioPiano.time || ''}${g.minutiPerAccesso ? ` (${formatOreMinuti(g.minutiPerAccesso)})` : ''}${g.prestazione ? ` ${g.prestazione}` : ''}`).join(' · ')}</li>);
+                    })}
+                  </ul>
+                </div>
+              )}
               <div><strong>Costo paziente:</strong> €{(dettaglioPiano.costoPrestazione || 0).toFixed(2)}</div>
               {dettaglioPiano.tipoCompenso && dettaglioPiano.tipoCompenso !== 'nessuno' && <div><strong>Compenso operatore:</strong> {dettaglioPiano.tipoCompenso} — €{(dettaglioPiano.tariffa || 0).toFixed(2)}</div>}
               {dettaglioPiano.notes && <div><strong>Note:</strong> {dettaglioPiano.notes}</div>}

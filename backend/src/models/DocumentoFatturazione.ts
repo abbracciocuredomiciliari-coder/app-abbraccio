@@ -20,6 +20,7 @@ export interface IDocumentoFatturazione extends Document {
   totale: number;
   imponibile?: number; // somma importi righe (senza IVA)
   totaleIva?: number;   // IVA totale documento
+  importoBollo?: number; // imposta di bollo €2 (fatture esenti IVA > €77,47), voce a parte nel totale
   data: Date;
   dataPrestazione?: Date; // data della prestazione/visita effettuata
   stato: 'emesso' | 'firmato' | 'annullato' | 'rifiutato';
@@ -91,6 +92,7 @@ const documentoFatturazioneSchema = new Schema<IDocumentoFatturazione>(
     totale: { type: Number, required: true, default: 0 },
     imponibile: { type: Number, default: 0 },
     totaleIva: { type: Number, default: 0 },
+    importoBollo: { type: Number, default: 0 },
     data: { type: Date, required: true, default: Date.now },
     dataPrestazione: { type: Date },
     stato: { type: String, enum: ['emesso', 'firmato', 'annullato', 'rifiutato'], default: 'emesso' },

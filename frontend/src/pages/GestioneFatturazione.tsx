@@ -66,6 +66,7 @@ interface DocumentoFatturazione {
   totale: number;
   imponibile?: number;
   totaleIva?: number;
+  importoBollo?: number;
   data: string;
   dataPrestazione?: string;
   stato: 'emesso' | 'firmato' | 'annullato' | 'rifiutato';
@@ -115,6 +116,7 @@ export default function GestioneFatturazione({ archivioOnly = false }: GestioneF
   const [numeroLoading, setNumeroLoading] = useState(false);
 
   const [editModalDoc, setEditModalDoc] = useState<DocumentoFatturazione | null>(null);
+  const [editBollo, setEditBollo] = useState<boolean | null>(null); // null = automatico per legge
   const [editPrestazioni, setEditPrestazioni] = useState<{ descrizione: string; quantita: number; prezzoUnitario: number; aliquotaIva: number; tipo?: string; tipoProfessionista?: string }[]>([]);
   const [editNote, setEditNote] = useState('');
   const [editLoading, setEditLoading] = useState(false);
@@ -309,12 +311,14 @@ const [preventivoIva, setPreventivoIva] = useState(0);
     setEditModalDoc(doc);
     setEditPrestazioni(doc.prestazioni.map(p => ({ descrizione: p.descrizione, quantita: p.quantita, prezzoUnitario: p.prezzoUnitario, aliquotaIva: Number(p.aliquotaIva) || 0, tipo: p.tipo, tipoProfessionista: p.tipoProfessionista })));
     setEditNote(doc.note || '');
+    setEditBollo((doc.importoBollo || 0) > 0 ? true : null);
   };
 
   const chiudiModificaVoci = () => {
     setEditModalDoc(null);
     setEditPrestazioni([]);
     setEditNote('');
+    setEditBollo(null);
     setEditLoading(false);
   };
 
@@ -333,8 +337,11 @@ const [preventivoIva, setPreventivoIva] = useState(0);
   const totaleEdit = useMemo(() => {
     const imponibile = editPrestazioni.reduce((acc, p) => acc + ((Number(p.quantita) || 0) * (Number(p.prezzoUnitario) || 0)), 0);
     const iva = editPrestazioni.reduce((acc, p) => acc + ((Number(p.quantita) || 0) * (Number(p.prezzoUnitario) || 0)) * ((Number(p.aliquotaIva) || 0) / 100), 0);
-    return { imponibile: Math.round(imponibile * 100) / 100, iva: Math.round(iva * 100) / 100, lordo: Math.round((imponibile + iva) * 100) / 100 };
-  }, [editPrestazioni]);
+    // Bollo €2: automatico su fatture esenti IVA > €77,47; editBollo: true=forza, false=escludi, null=auto
+    const autoBollo = iva === 0 && imponibile > 77.47;
+    const bollo = editModalDoc?.tipo === 'fattura' ? (editBollo === true ? 2 : editBollo === false ? 0 : autoBollo ? 2 : 0) : 0;
+    return { imponibile: Math.round(imponibile * 100) / 100, iva: Math.round(iva * 100) / 100, bollo, autoBollo, lordo: Math.round((imponibile + iva + bollo) * 100) / 100 };
+  }, [editPrestazioni, editBollo, editModalDoc]);
 
   const salvaVoci = async (e: FormEvent) => {
     e.preventDefault();
@@ -348,6 +355,7 @@ const [preventivoIva, setPreventivoIva] = useState(0);
       await api.put(`/fatturazione-documenti/${editModalDoc._id}`, {
         prestazioni: editPrestazioni.map(p => ({ descrizione: p.descrizione.trim(), quantita: Number(p.quantita), prezzoUnitario: Number(p.prezzoUnitario), aliquotaIva: Number(p.aliquotaIva) || 0, tipo: p.tipo, tipoProfessionista: p.tipoProfessionista })),
         note: editNote,
+        applicaBollo: editBollo === null ? undefined : editBollo,
       });
       alert('Documento aggiornato');
       chiudiModificaVoci();
@@ -1295,9 +1303,15 @@ const [preventivoIva, setPreventivoIva] = useState(0);
                 <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 600, marginBottom: '6px' }}>Note</label>
                 <textarea value={editNote} onChange={e => setEditNote(e.target.value)} rows={2} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db', boxSizing: 'border-box' }} />
               </div>
+              {editModalDoc.tipo === 'fattura' && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', fontWeight: 600, marginBottom: '12px', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={editBollo === true || (editBollo === null && totaleEdit.autoBollo)} onChange={e => setEditBollo(e.target.checked ? true : false)} />
+                  Imposta di bollo €2,00{totaleEdit.autoBollo ? ' (dovuta: fattura esente oltre €77,47)' : ' (voce a parte nel totale)'}
+                </label>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', gap: '10px' }}>
                 <div style={{ fontSize: '0.82rem', color: '#374151' }}>
-                  Imponibile {formatEuro(totaleEdit.imponibile)}{totaleEdit.iva > 0 ? ` + IVA ${formatEuro(totaleEdit.iva)}` : ' · IVA esente (art. 10 c.1 n.18 DPR 633/72)'}
+                  Imponibile {formatEuro(totaleEdit.imponibile)}{totaleEdit.iva > 0 ? ` + IVA ${formatEuro(totaleEdit.iva)}` : ' · IVA esente (art. 10 c.1 n.18 DPR 633/72)'}{totaleEdit.bollo > 0 ? ` + bollo ${formatEuro(totaleEdit.bollo)}` : ''}
                 </div>
                 <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#166534' }}>Totale: {formatEuro(totaleEdit.lordo)}</div>
               </div>

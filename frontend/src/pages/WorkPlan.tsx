@@ -1593,12 +1593,12 @@ function WorkPlan() {
                       {item.giorniSettimana && item.giorniSettimana.length > 0 && (
                         <div style={{ marginTop: '4px', display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                           {['Dom','Lun','Mar','Mer','Gio','Ven','Sab'].map((label, idx) => {
-                            const g = item.giorniSettimana!.find(x => x.giorno === idx);
-                            return g ? (
-                              <span key={idx} style={{ fontSize: '0.7rem', padding: '1px 6px', backgroundColor: 'var(--brand-50)', color: 'var(--brand-700)', borderRadius: '10px', fontWeight: '600', border: '1px solid var(--brand-200)' }}>
+                            const fasce = item.giorniSettimana!.filter(x => x.giorno === idx);
+                            return fasce.length > 0 ? (
+                              <span key={idx} style={{ fontSize: '0.7rem', padding: '1px 6px', backgroundColor: 'var(--brand-50)', color: 'var(--brand-700)', borderRadius: '10px', fontWeight: '600', border: '1px solid var(--brand-200)' }} title={fasce.map((f: any) => `${f.orario || item.time || ''}${f.prestazione ? ` ${f.prestazione}` : ''}`).join(' · ')}>
                                 {label}
-                                {item.type === 'prestazionale' && g.accessiAlGiorno > 1 ? ` ×${g.accessiAlGiorno}` : ''}
-                                {item.type === 'assistenziale' ? ` ${formatOreMinuti(g.minutiPerAccesso)}` : ''}
+                                {item.type === 'prestazionale' && fasce.length > 1 ? ` ×${fasce.length}` : ''}
+                                {item.type === 'assistenziale' ? ` ${fasce.map((f: any) => `${f.orario || ''} ${formatOreMinuti(f.minutiPerAccesso)}`.trim()).join(' + ')}` : ''}
                               </span>
                             ) : null;
                           })}

@@ -52,6 +52,17 @@ function isDocConsulenza(doc: any): boolean {
   return doc.riferimentoTipo === 'badante' || isPazienteConsulenza(doc.patient);
 }
 
+// Imposta di bollo €2,00: dovuta sulle fatture esenti IVA di importo > €77,47.
+// Voce a parte nel totale (non entra nell'imponibile). applicaBollo:
+// true = forzata, false = esclusa, undefined = automatica per legge.
+const SOGLIA_BOLLO = 77.47;
+function calcolaBollo(tipoDoc: string, iva: number, imp: number, applicaBollo?: boolean): number {
+  if (tipoDoc !== 'fattura') return 0;
+  if (applicaBollo === true) return 2;
+  if (applicaBollo === false) return 0;
+  return iva === 0 && imp > SOGLIA_BOLLO ? 2 : 0;
+}
+
 // GET /api/fatturazione-documenti — lista (filtri: paziente, tipo, area)
 // area=consulenza → solo documenti Intermediazioni
 // area=gestionale → tutti i documenti tranne quelli Intermediazioni
@@ -89,7 +100,7 @@ router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
 // POST /api/fatturazione-documenti — crea un preventivo o una fattura (solo gestione)
 router.post('/', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('fatturazione_documenti', 'CREATE'), async (req: AuthRequest, res: Response) => {
   try {
-    const { tipo, patient, prestazioni, riferimentoTipo, riferimentoId, dataPrestazione, note, numero: numeroManuale } = req.body;
+    const { tipo, patient, prestazioni, riferimentoTipo, riferimentoId, dataPrestazione, note, numero: numeroManuale, applicaBollo } = req.body;
 
     if (!tipo || !['preventivo', 'fattura'].includes(tipo)) {
       return res.status(400).json({ message: "Il campo 'tipo' deve essere 'preventivo' o 'fattura'" });
@@ -122,7 +133,8 @@ router.post('/', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('
 
     const imponibile = Math.round(prestazioniNormalizzate.reduce((acc: number, p: any) => acc + p.importo, 0) * 100) / 100;
     const totaleIva = Math.round(prestazioniNormalizzate.reduce((acc: number, p: any) => acc + p.importo * ((p.aliquotaIva || 0) / 100), 0) * 100) / 100;
-    const totale = Math.round((imponibile + totaleIva) * 100) / 100;
+    const importoBollo = calcolaBollo(tipo, totaleIva, imponibile, applicaBollo);
+    const totale = Math.round((imponibile + totaleIva + importoBollo) * 100) / 100;
     const user = req.user as { name?: string; email?: string } | undefined;
     const consulenza = isPazienteConsulenza(pazienteEsiste);
     const numero = numeroManuale && numeroManuale.trim() ? String(numeroManuale).trim().toUpperCase() : await generaNumero(tipo, consulenza);
@@ -136,6 +148,7 @@ router.post('/', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('
       prestazioni: prestazioniNormalizzate,
       imponibile,
       totaleIva,
+      importoBollo,
       totale,
       data: new Date(),
       dataPrestazione: dataPrestazione ? new Date(dataPrestazione) : undefined,
@@ -182,7 +195,8 @@ router.post('/:id/converti-in-fattura', authenticateToken, authorizeRole(...RUOL
     }));
     const imponibile = Math.round(prestazioniFattura.reduce((acc: number, p: any) => acc + p.importo, 0) * 100) / 100;
     const totaleIva = Math.round(prestazioniFattura.reduce((acc: number, p: any) => acc + p.importo * ((p.aliquotaIva || 0) / 100), 0) * 100) / 100;
-    const totaleFattura = Math.round((imponibile + totaleIva) * 100) / 100;
+    const importoBollo = calcolaBollo('fattura', totaleIva, imponibile, req.body?.applicaBollo);
+    const totaleFattura = Math.round((imponibile + totaleIva + importoBollo) * 100) / 100;
 
     const fattura = await DocumentoFatturazione.create({
       numero,
@@ -193,6 +207,7 @@ router.post('/:id/converti-in-fattura', authenticateToken, authorizeRole(...RUOL
       prestazioni: prestazioniFattura,
       imponibile,
       totaleIva,
+      importoBollo,
       totale: totaleFattura,
       data: new Date(),
       dataPrestazione: preventivo.dataPrestazione,
@@ -616,7 +631,7 @@ router.patch('/:id/numero', authenticateToken, authorizeRole(...RUOLI_GESTIONE),
 // PUT /api/fatturazione-documenti/:id — modifica voci e totale (solo gestione, documento emesso)
 router.put('/:id', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('fatturazione_documenti', 'UPDATE'), async (req: Request, res: Response) => {
   try {
-    const { prestazioni, note } = req.body;
+    const { prestazioni, note, applicaBollo } = req.body;
     const doc = await DocumentoFatturazione.findById(req.params.id);
     if (!doc) return res.status(404).json({ message: 'Documento non trovato' });
     if (doc.stato !== 'emesso') {
@@ -646,7 +661,8 @@ router.put('/:id', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog
     doc.prestazioni = prestazioniNormalizzate;
     doc.imponibile = imponibile;
     doc.totaleIva = totaleIva;
-    doc.totale = Math.round((imponibile + totaleIva) * 100) / 100;
+    doc.importoBollo = calcolaBollo(doc.tipo, totaleIva, imponibile, applicaBollo);
+    doc.totale = Math.round((imponibile + totaleIva + (doc.importoBollo || 0)) * 100) / 100;
     if (note !== undefined) doc.note = note;
     await doc.save();
     const docPopolato = await DocumentoFatturazione.findById(doc._id).populate('patient', 'firstName lastName codiceFiscale address email');
