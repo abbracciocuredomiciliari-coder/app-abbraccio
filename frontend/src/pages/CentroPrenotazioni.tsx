@@ -726,7 +726,20 @@ export default function CentroPrenotazioni() {
     }
     catch { /***/ } };
     const copiaLink = async (id: string) => {
-        const url = `${window.location.origin}/accesso/${id}`;
+        // Admin/coordinator: copia il link DIRETTO operatore (/accessi-diretti/…)
+        // che apre accessi e diario senza login — se non esiste lo genera ora.
+        // Altri ruoli: link interno /accesso/<id> (richiede account gestionale).
+        let url = `${window.location.origin}/accesso/${id}`;
+        if (puoGestire) {
+            try {
+                const stato = await api.get(`/workplan/${id}/link-accessi`);
+                url = stato.data?.url || (await api.post(`/workplan/${id}/link-accessi`, {})).data?.url || url;
+            }
+            catch (e: any) {
+                alert(e?.response?.data?.message || 'Impossibile generare il link diretto');
+                return;
+            }
+        }
         try {
             await navigator.clipboard.writeText(url);
         }
