@@ -1,0 +1,275 @@
+{
+  "site": "family",
+  "slots": [
+    {
+      "chiave": "contatti.titolo",
+      "tipo": "testo",
+      "label": "contatti.titolo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "costi.testo",
+      "tipo": "testo",
+      "label": "costi.testo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "costi.titolo",
+      "tipo": "testo",
+      "label": "costi.titolo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "editorial.img",
+      "tipo": "foto",
+      "label": "editorial.img",
+      "pagina": "index"
+    },
+    {
+      "chiave": "galleria.foto1",
+      "tipo": "foto",
+      "label": "Galleria foto famiglia · foto 1",
+      "pagina": "index"
+    },
+    {
+      "chiave": "galleria.foto1.titolo",
+      "tipo": "testo",
+      "label": "Galleria foto famiglia · didascalia foto 1",
+      "pagina": "index"
+    },
+    {
+      "chiave": "galleria.foto2",
+      "tipo": "foto",
+      "label": "Galleria foto famiglia · foto 2",
+      "pagina": "index"
+    },
+    {
+      "chiave": "galleria.foto2.titolo",
+      "tipo": "testo",
+      "label": "Galleria foto famiglia · didascalia foto 2",
+      "pagina": "index"
+    },
+    {
+      "chiave": "galleria.video1",
+      "tipo": "video",
+      "label": "Galleria · video (quando una famiglia cerca aiuto)",
+      "pagina": "index"
+    },
+    {
+      "chiave": "galleria.video1.poster",
+      "tipo": "foto",
+      "label": "Galleria · copertina video",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.img1",
+      "tipo": "foto",
+      "label": "index: Abbraccio Cure Domiciliari",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.img2",
+      "tipo": "foto",
+      "label": "index: Salus Group",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.img3",
+      "tipo": "foto",
+      "label": "index: Abbraccio",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt1",
+      "tipo": "testo",
+      "label": "index: ABBRACCIO FAMIGLIA × SALUS GROUP",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt10",
+      "tipo": "testo",
+      "label": "index: Dalla prima domanda a un aiuto concreto.",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt11",
+      "tipo": "testo",
+      "label": "index: CHIAREZZA, FIN DALL’INIZIO",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt12",
+      "tipo": "testo",
+      "label": "index: LE DOMANDE DI OGNI GIORNO",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt13",
+      "tipo": "testo",
+      "label": "index: Qualche risposta. Prima di iniziare.",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt14",
+      "tipo": "testo",
+      "label": "index: IL TUO LAVORO, VICINO ALLE PERSONE",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt15",
+      "tipo": "testo",
+      "label": "index: Lavora con noi.",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt16",
+      "tipo": "testo",
+      "label": "index: UN BISOGNO PUÒ DIVENTARE UN PERCORSO.",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt17",
+      "tipo": "testo",
+      "label": "index: IL MONDO ABBRACCIO",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt18",
+      "tipo": "testo",
+      "label": "index: Altri modi di essere al tuo fianco.",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt2",
+      "tipo": "testo",
+      "label": "index: L’aiuto giusto. La serenità di casa.",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt3",
+      "tipo": "testo",
+      "label": "index: Una presenza per chi ami. Ti accompagniamo nella ricerca di ",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt4",
+      "tipo": "testo",
+      "label": "index: OGNI FAMIGLIA HA IL SUO EQUILIBRIO",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt5",
+      "tipo": "testo",
+      "label": "index: LA NOSTRA RETE TERRITORIALE",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt6",
+      "tipo": "testo",
+      "label": "index: LA PERSONA, PRIMA DEL PROFILO",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt7",
+      "tipo": "testo",
+      "label": "index: Non cerchi solo un aiuto. Cerchi fiducia.",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt8",
+      "tipo": "testo",
+      "label": "index: IL MONDO ABBRACCIO FAMIGLIA",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt9",
+      "tipo": "testo",
+      "label": "index: INSIEME, PASSO DOPO PASSO",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.vid1",
+      "tipo": "video",
+      "label": "index · video 1",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.vid2",
+      "tipo": "video",
+      "label": "index · video 2",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.vid3",
+      "tipo": "video",
+      "label": "index · video 3",
+      "pagina": "index"
+    },
+    {
+      "chiave": "ispirazioni.fotoImg",
+      "tipo": "foto",
+      "label": "ispirazioni.fotoImg",
+      "pagina": "index"
+    },
+    {
+      "chiave": "ispirazioni.sotto",
+      "tipo": "testo",
+      "label": "ispirazioni.sotto",
+      "pagina": "index"
+    },
+    {
+      "chiave": "ispirazioni.titolo",
+      "tipo": "testo",
+      "label": "ispirazioni.titolo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "ispirazioni.videoImg",
+      "tipo": "foto",
+      "label": "ispirazioni.videoImg",
+      "pagina": "index"
+    },
+    {
+      "chiave": "recensioni.eyebrow",
+      "tipo": "testo",
+      "label": "recensioni.eyebrow",
+      "pagina": "index"
+    },
+    {
+      "chiave": "recensioni.sotto",
+      "tipo": "testo",
+      "label": "recensioni.sotto",
+      "pagina": "index"
+    },
+    {
+      "chiave": "recensioni.titolo",
+      "tipo": "testo",
+      "label": "recensioni.titolo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "rete.sotto",
+      "tipo": "testo",
+      "label": "rete.sotto",
+      "pagina": "index"
+    },
+    {
+      "chiave": "rete.titolo",
+      "tipo": "testo",
+      "label": "rete.titolo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "servizi.sotto",
+      "tipo": "testo",
+      "label": "servizi.sotto",
+      "pagina": "index"
+    },
+    {
+      "chiave": "servizi.titolo",
+      "tipo": "testo",
+      "label": "servizi.titolo",
+      "pagina": "index"
+    }
+  ]
+}

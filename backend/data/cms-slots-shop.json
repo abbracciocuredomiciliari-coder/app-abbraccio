@@ -1,0 +1,263 @@
+{
+  "site": "shop",
+  "slots": [
+    {
+      "chiave": "catalogo.img1",
+      "tipo": "foto",
+      "label": "catalogo: Abbraccio Cure Domiciliari",
+      "pagina": "catalogo"
+    },
+    {
+      "chiave": "catalogo.img2",
+      "tipo": "foto",
+      "label": "catalogo: Abbraccio",
+      "pagina": "catalogo"
+    },
+    {
+      "chiave": "catalogo.txt1",
+      "tipo": "testo",
+      "label": "catalogo: SCEGLI IL TUO PERCORSO",
+      "pagina": "catalogo"
+    },
+    {
+      "chiave": "catalogo.txt2",
+      "tipo": "testo",
+      "label": "catalogo: Catalogo",
+      "pagina": "catalogo"
+    },
+    {
+      "chiave": "catalogo.txt3",
+      "tipo": "testo",
+      "label": "catalogo: Il tuo carrello.",
+      "pagina": "catalogo"
+    },
+    {
+      "chiave": "condizioni.img1",
+      "tipo": "foto",
+      "label": "condizioni: Abbraccio Cure Domiciliari",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.img2",
+      "tipo": "foto",
+      "label": "condizioni: Abbraccio",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.txt1",
+      "tipo": "testo",
+      "label": "condizioni: DOCUMENTO LEGALE",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.txt10",
+      "tipo": "testo",
+      "label": "condizioni: 8. Privacy",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.txt2",
+      "tipo": "testo",
+      "label": "condizioni: Condizioni di vendita e noleggio.",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.txt3",
+      "tipo": "testo",
+      "label": "condizioni: 1. Chi siamo",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.txt4",
+      "tipo": "testo",
+      "label": "condizioni: 2. Ordini come richiesta",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.txt5",
+      "tipo": "testo",
+      "label": "condizioni: 3. Prezzi e totale",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.txt6",
+      "tipo": "testo",
+      "label": "condizioni: 4. Consegna e ritiro",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.txt7",
+      "tipo": "testo",
+      "label": "condizioni: 5. Noleggio",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.txt8",
+      "tipo": "testo",
+      "label": "condizioni: 6. Pagamenti",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "condizioni.txt9",
+      "tipo": "testo",
+      "label": "condizioni: 7. Recesso, garanzie e resi",
+      "pagina": "condizioni"
+    },
+    {
+      "chiave": "catalogo.sotto",
+      "tipo": "testo",
+      "label": "catalogo.sotto",
+      "pagina": "index"
+    },
+    {
+      "chiave": "catalogo.titolo",
+      "tipo": "testo",
+      "label": "catalogo.titolo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "come.titolo",
+      "tipo": "testo",
+      "label": "come.titolo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.img1",
+      "tipo": "foto",
+      "label": "index: Abbraccio Cure Domiciliari",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.img2",
+      "tipo": "foto",
+      "label": "index: Abbraccio",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt1",
+      "tipo": "testo",
+      "label": "index: IL MONDO ABBRACCIO / SHOP",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt2",
+      "tipo": "testo",
+      "label": "index: Il benessere, nella quotidianità.",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt3",
+      "tipo": "testo",
+      "label": "index: SCEGLI IL TUO PERCORSO",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt4",
+      "tipo": "testo",
+      "label": "index: DAL CATALOGO ALLA RICHIESTA",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt5",
+      "tipo": "testo",
+      "label": "index: UNA SCELTA, INSIEME",
+      "pagina": "index"
+    },
+    {
+      "chiave": "index.txt6",
+      "tipo": "testo",
+      "label": "index: Il tuo carrello.",
+      "pagina": "index"
+    },
+    {
+      "chiave": "recensioni.eyebrow",
+      "tipo": "testo",
+      "label": "recensioni.eyebrow",
+      "pagina": "index"
+    },
+    {
+      "chiave": "recensioni.sotto",
+      "tipo": "testo",
+      "label": "recensioni.sotto",
+      "pagina": "index"
+    },
+    {
+      "chiave": "recensioni.titolo",
+      "tipo": "testo",
+      "label": "recensioni.titolo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "supporto.testo",
+      "tipo": "testo",
+      "label": "supporto.testo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "supporto.titolo",
+      "tipo": "testo",
+      "label": "supporto.titolo",
+      "pagina": "index"
+    },
+    {
+      "chiave": "ordine.txt1",
+      "tipo": "testo",
+      "label": "ordine: Grazie. Verifichiamo il pagamento.",
+      "pagina": "ordine"
+    },
+    {
+      "chiave": "privacy.img1",
+      "tipo": "foto",
+      "label": "privacy: Abbraccio Cure Domiciliari",
+      "pagina": "privacy"
+    },
+    {
+      "chiave": "privacy.img2",
+      "tipo": "foto",
+      "label": "privacy: Abbraccio",
+      "pagina": "privacy"
+    },
+    {
+      "chiave": "privacy.txt1",
+      "tipo": "testo",
+      "label": "privacy: DOCUMENTO LEGALE",
+      "pagina": "privacy"
+    },
+    {
+      "chiave": "privacy.txt2",
+      "tipo": "testo",
+      "label": "privacy: Informativa privacy.",
+      "pagina": "privacy"
+    },
+    {
+      "chiave": "privacy.txt3",
+      "tipo": "testo",
+      "label": "privacy: 1. Titolare del trattamento",
+      "pagina": "privacy"
+    },
+    {
+      "chiave": "privacy.txt4",
+      "tipo": "testo",
+      "label": "privacy: 2. Dati trattati",
+      "pagina": "privacy"
+    },
+    {
+      "chiave": "privacy.txt5",
+      "tipo": "testo",
+      "label": "privacy: 3. Finalità e base giuridica",
+      "pagina": "privacy"
+    },
+    {
+      "chiave": "privacy.txt6",
+      "tipo": "testo",
+      "label": "privacy: 4. Conservazione e comunicazione",
+      "pagina": "privacy"
+    },
+    {
+      "chiave": "privacy.txt7",
+      "tipo": "testo",
+      "label": "privacy: 5. Diritti",
+      "pagina": "privacy"
+    }
+  ]
+}

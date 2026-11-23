@@ -11,7 +11,8 @@ import { Button } from '../components/ui/Button';
 // ═════════════════════════════════════════════════════════════════════════════
 
 type SiteId = 'main' | 'family' | 'shop';
-interface SiteDoc { site: SiteId; title: string; subtitle: string; photo: string; video: string; contenuti?: { chiave: string; tipo: 'testo' | 'foto' | 'video'; valore: string; label?: string }[]; updatedByName?: string; updatedAt?: string; storico?: { at: string; by?: string; campo: string; valore: string }[] }
+interface Blocco { chiave: string; tipo: 'testo' | 'foto' | 'video'; valore: string; label?: string; pagina?: string; personalizzato?: boolean }
+interface SiteDoc { site: SiteId; title: string; subtitle: string; photo: string; video: string; contenuti?: Blocco[]; updatedByName?: string; updatedAt?: string; storico?: { at: string; by?: string; campo: string; valore: string }[] }
 interface Recensione { _id: string; site: SiteId; nome: string; ruolo?: string; rating: number; testo: string; approvato: boolean; ordine: number }
 interface Prodotto {
   _id: string; nome: string; descrizione: string; categoria: 'vendita' | 'noleggio'; sezione?: string;
@@ -137,12 +138,22 @@ function Contenuti({ flash }: { flash: (ok: boolean, t: string) => void }) {
 
 // Editor dei blocchi liberi: ogni blocco (chiave + tipo + valore) corrisponde a un
 // punto marcato nella pagina del sito (data-cms / data-cms-img / data-cms-video).
-function BlocchiEditor({ site, items, flash, onSaved }: { site: SiteId; items: NonNullable<SiteDoc['contenuti']>; flash: (ok: boolean, t: string) => void; onSaved: () => void }) {
+function BlocchiEditor({ site, items, flash, onSaved }: { site: SiteId; items: Blocco[]; flash: (ok: boolean, t: string) => void; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [add, setAdd] = useState({ chiave: '', tipo: 'testo' as 'testo' | 'foto' | 'video', label: '', valore: '' });
   const [busy, setBusy] = useState('');
+  const [cerca, setCerca] = useState('');
+  const [soloModificati, setSoloModificati] = useState(false);
+  const [paginaAperta, setPaginaAperta] = useState<string | null>(null);
   useEffect(() => { const m: Record<string, string> = {}; items.forEach(i => { if (i.tipo === 'testo') m[i.chiave] = i.valore; }); setTexts(m); }, [items]);
+  const filtrati = items.filter(i =>
+    (!soloModificati || i.personalizzato) &&
+    (!cerca || (i.chiave + ' ' + (i.label || '')).toLowerCase().includes(cerca.toLowerCase()))
+  );
+  const gruppi = filtrati.reduce<Record<string, Blocco[]>>((acc, i) => { const p = i.pagina || 'generale'; (acc[p] = acc[p] || []).push(i); return acc; }, {});
+  const pagine = Object.keys(gruppi).sort();
+  const numModificati = items.filter(i => i.personalizzato).length;
 
   async function saveTesto(chiave: string, lbl?: string) {
     setBusy(chiave);
@@ -177,37 +188,53 @@ function BlocchiEditor({ site, items, flash, onSaved }: { site: SiteId; items: N
   return (
     <div className="tw-mt-4 tw-border-t tw-border-slate-100 tw-pt-3">
       <button onClick={() => setOpen(!open)} className="tw-text-xs tw-font-bold tw-uppercase tw-tracking-wide tw-text-indigo-600 hover:tw-text-indigo-800">
-        {open ? '▾ Chiudi blocchi di pagina' : `▸ Blocchi di pagina (tutti i testi, foto, video) · ${items.length}`}
+        {open ? '▾ Chiudi blocchi di pagina' : `▸ Blocchi di pagina (tutti i testi, foto, video) · ${items.length}${numModificati ? ` · ${numModificati} modificati` : ''}`}
       </button>
       {open && <>
         <p className="tw-text-xs tw-text-slate-500 tw-mt-2 tw-mb-3 tw-mb-0">
-          Ogni blocco modifica un punto della pagina marcato con la sua chiave (es. <code className="tw-bg-slate-100 tw-px-1 tw-rounded">contatti.titolo</code>).
+          Ogni blocco modifica un punto della pagina (es. <code className="tw-bg-slate-100 tw-px-1 tw-rounded">contatti.titolo</code>), raggruppati per pagina del sito.
           Tipo <b>testo</b> → scritte della pagina · <b>foto</b> → immagini · <b>video</b> → filmati. Valore vuoto = contenuto originale del sito.
         </p>
-        <div className="tw-flex tw-flex-col tw-gap-2 tw-mt-3">
-          {items.map(it => (
-            <div key={it.chiave} className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-rounded-lg tw-border tw-border-slate-200 tw-bg-slate-50 tw-px-3 tw-py-2">
-              <span className={`tw-rounded tw-px-1.5 tw-py-0.5 tw-text-[10px] tw-font-bold tw-uppercase ${it.tipo === 'testo' ? 'tw-bg-sky-100 tw-text-sky-700' : it.tipo === 'foto' ? 'tw-bg-emerald-100 tw-text-emerald-700' : 'tw-bg-amber-100 tw-text-amber-700'}`}>{it.tipo}</span>
-              <span className="tw-min-w-32"><code className="tw-text-[11px] tw-text-slate-700">{it.chiave}</code>{it.label && <span className="tw-block tw-text-[10px] tw-text-slate-400">{it.label}</span>}</span>
-              {it.tipo === 'testo' ? (
-                <>
-                  <input value={texts[it.chiave] ?? ''} onChange={e => setTexts(t => ({ ...t, [it.chiave]: e.target.value }))} placeholder="Vuoto = testo originale" className={input + ' !tw-w-auto tw-flex-1 tw-min-w-40 !tw-py-1.5 tw-text-xs'} />
-                  <Button size="sm" variant="secondary" icon={<Save size={13} />} loading={busy === it.chiave} onClick={() => saveTesto(it.chiave, it.label)}>Salva</Button>
-                </>
-              ) : (
-                <>
-                  {it.valore
-                    ? (it.tipo === 'foto'
-                      ? <img src={media(it.valore)} alt="" className="tw-h-9 tw-w-14 tw-rounded tw-object-cover" />
-                      : <video src={media(it.valore)} muted playsInline className="tw-h-9 tw-w-14 tw-rounded tw-object-cover" />)
-                    : <span className="tw-text-[10px] tw-text-slate-400">nessun file</span>}
-                  <FileBtn accept={it.tipo === 'foto' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/webm,video/quicktime'} busy={busy === it.chiave} onFile={f => uploadMedia(f, it.chiave, it.label)} icon={<Upload size={13} />}>Carica</FileBtn>
-                </>
-              )}
-              <button onClick={() => del(it.chiave)} className="tw-ml-auto tw-p-1 tw-text-slate-300 hover:tw-text-red-500" title="Rimuovi blocco"><Trash2 size={14} /></button>
+        <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-3 tw-mb-3">
+          <input value={cerca} onChange={e => setCerca(e.target.value)} placeholder="Cerca blocco (es. foto, video, titolo...)" className={input + ' !tw-w-64 !tw-py-1.5 tw-text-xs'} />
+          <label className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-slate-600 tw-cursor-pointer">
+            <input type="checkbox" checked={soloModificati} onChange={e => setSoloModificati(e.target.checked)} /> Solo già modificati ({numModificati})
+          </label>
+        </div>
+        <div className="tw-flex tw-flex-col tw-gap-3 tw-mt-3">
+          {pagine.map(pg => (
+            <div key={pg} className="tw-rounded-lg tw-border tw-border-slate-200 tw-overflow-hidden">
+              <button onClick={() => setPaginaAperta(paginaAperta === pg ? null : pg)}
+                className="tw-w-full tw-flex tw-items-center tw-justify-between tw-px-3 tw-py-2 tw-bg-slate-100 tw-text-xs tw-font-bold tw-text-slate-700 tw-text-left">
+                <span>{paginaAperta === pg ? '▾' : '▸'} Pagina: {pg === 'index' ? 'home (index)' : pg === 'extra' ? 'blocchi aggiunti a mano' : pg} <span className="tw-font-normal tw-text-slate-400">· {gruppi[pg].length} blocchi · {gruppi[pg].filter(i => i.personalizzato).length} modificati</span></span>
+              </button>
+              {paginaAperta === pg && <div className="tw-flex tw-flex-col tw-gap-2 tw-p-2">
+                {gruppi[pg].map(it => (
+                  <div key={it.chiave} className={`tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-rounded-lg tw-border tw-px-3 tw-py-2 ${it.personalizzato ? 'tw-border-indigo-200 tw-bg-indigo-50/40' : 'tw-border-slate-200 tw-bg-slate-50'}`}>
+                    <span className={`tw-rounded tw-px-1.5 tw-py-0.5 tw-text-[10px] tw-font-bold tw-uppercase ${it.tipo === 'testo' ? 'tw-bg-sky-100 tw-text-sky-700' : it.tipo === 'foto' ? 'tw-bg-emerald-100 tw-text-emerald-700' : 'tw-bg-amber-100 tw-text-amber-700'}`}>{it.tipo}</span>
+                    <span className="tw-min-w-32"><code className="tw-text-[11px] tw-text-slate-700">{it.chiave}</code>{it.label && <span className="tw-block tw-text-[10px] tw-text-slate-400">{it.label}</span>}</span>
+                    {it.tipo === 'testo' ? (
+                      <>
+                        <input value={texts[it.chiave] ?? ''} onChange={e => setTexts(t => ({ ...t, [it.chiave]: e.target.value }))} placeholder="Vuoto = testo originale" className={input + ' !tw-w-auto tw-flex-1 tw-min-w-40 !tw-py-1.5 tw-text-xs'} />
+                        <Button size="sm" variant="secondary" icon={<Save size={13} />} loading={busy === it.chiave} onClick={() => saveTesto(it.chiave, it.label)}>Salva</Button>
+                      </>
+                    ) : (
+                      <>
+                        {it.valore
+                          ? (it.tipo === 'foto'
+                            ? <img src={media(it.valore)} alt="" className="tw-h-9 tw-w-14 tw-rounded tw-object-cover" />
+                            : <video src={media(it.valore)} muted playsInline className="tw-h-9 tw-w-14 tw-rounded tw-object-cover" />)
+                          : <span className="tw-text-[10px] tw-text-slate-400">file originale del sito</span>}
+                        <FileBtn accept={it.tipo === 'foto' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/webm,video/quicktime'} busy={busy === it.chiave} onFile={f => uploadMedia(f, it.chiave, it.label)} icon={<Upload size={13} />}>{it.valore ? 'Sostituisci' : 'Carica'}</FileBtn>
+                      </>
+                    )}
+                    {it.valore && <button onClick={() => del(it.chiave)} className="tw-ml-auto tw-p-1 tw-text-slate-300 hover:tw-text-red-500" title="Torna al contenuto originale"><RotateCcw size={14} /></button>}
+                  </div>
+                ))}
+              </div>}
             </div>
           ))}
-          {!items.length && <p className="tw-text-xs tw-text-slate-400 tw-m-0">Nessun blocco definito. Aggiungine uno qui sotto: scrivi la chiave del punto pagina che vuoi modificare.</p>}
+          {!pagine.length && <p className="tw-text-xs tw-text-slate-400 tw-m-0">Nessun blocco trovato. Togli il filtro o aggiungine uno qui sotto.</p>}
         </div>
         <div className="tw-mt-3 tw-flex tw-flex-wrap tw-items-end tw-gap-2 tw-rounded-lg tw-border tw-border-dashed tw-border-slate-300 tw-p-3">
           <div><label className={label}>Chiave punto pagina</label><input value={add.chiave} onChange={e => setAdd(a => ({ ...a, chiave: e.target.value }))} placeholder="es. servizi.titolo" className={input + ' !tw-w-36 !tw-py-1.5 tw-text-xs'} /></div>

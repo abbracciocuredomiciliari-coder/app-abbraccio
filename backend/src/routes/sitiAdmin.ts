@@ -52,9 +52,35 @@ async function getOrCreate(site: SiteId) {
 }
 
 // ─── CONTENUTI SITI ──────────────────────────────────────────────────────────
+// Manifest dei punti pagina modificabili (generato da scripts/mark-cms.cjs):
+// ogni blocco data-cms / data-cms-img / data-cms-video ha uno slot dichiarato.
+// GET /contenuti restituisce tutti gli slot uniti ai valori personalizzati:
+// valore vuoto = il sito mostra il contenuto originale.
+const SLOTS_DIR = path.join(process.cwd(), 'data');
+const loadSlots = (site: SiteId): { chiave: string; tipo: string; label: string; pagina?: string }[] => {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(SLOTS_DIR, `cms-slots-${site}.json`), 'utf8'));
+    return Array.isArray(j.slots) ? j.slots : [];
+  } catch { return []; }
+};
+
 router.get('/contenuti', async (_req, res: Response) => {
   const docs = await Promise.all(SITES.map(getOrCreate));
-  return res.json(docs.map(d => ({ site: d.site, title: d.title, subtitle: d.subtitle, photo: d.photo, video: d.video, contenuti: d.contenuti || [], updatedByName: d.updatedByName, updatedAt: (d as any).updatedAt, storico: (d.storico || []).slice(-15).reverse() })));
+  return res.json(docs.map(d => {
+    const salvati = new Map((d.contenuti || []).map(c => [c.chiave, c]));
+    const slots = loadSlots(d.site as SiteId);
+    // Tutti gli slot del manifest (con il valore salvato se c'è) + eventuali
+    // blocchi manuali salvati non presenti nel manifest.
+    const merged = slots.map(s => {
+      const el = salvati.get(s.chiave);
+      return { chiave: s.chiave, tipo: (el?.tipo || s.tipo) as 'testo' | 'foto' | 'video', valore: el?.valore || '', label: el?.label || s.label, pagina: s.pagina || '', personalizzato: !!el?.valore };
+    });
+    for (const c of d.contenuti || []) {
+      if (!slots.some(s => s.chiave === c.chiave)) merged.push({ chiave: c.chiave, tipo: c.tipo, valore: c.valore, label: c.label, pagina: 'extra', personalizzato: !!c.valore });
+    }
+    merged.sort((a, b) => (a.pagina + a.chiave).localeCompare(b.pagina + b.chiave));
+    return { site: d.site, title: d.title, subtitle: d.subtitle, photo: d.photo, video: d.video, contenuti: merged, updatedByName: d.updatedByName, updatedAt: (d as any).updatedAt, storico: (d.storico || []).slice(-15).reverse() };
+  }));
 });
 
 // Blocchi liberi: ogni elemento sul sito con data-cms="chiave" / data-cms-img /

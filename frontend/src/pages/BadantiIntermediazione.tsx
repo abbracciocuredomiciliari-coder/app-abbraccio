@@ -1233,15 +1233,20 @@ export default function BadantiIntermediazione() {
           )}
 
           {pagineTotali > 1 && (
-            <div className="tw-flex tw-items-center tw-justify-center tw-gap-3 tw-mt-4 tw-flex-wrap">
+            <div className="tw-flex tw-items-center tw-justify-center tw-gap-2 tw-mt-4 tw-flex-wrap">
               <button type="button" disabled={paginaCorrente <= 1} onClick={() => setPagina(p => p - 1)}
-                className="tw-py-2 tw-px-4 tw-rounded-lg tw-border tw-border-slate-300 tw-text-sm tw-bg-white disabled:tw-opacity-40">
-                ← Precedente
+                className="tw-py-2 tw-px-3 tw-rounded-lg tw-border tw-border-slate-300 tw-text-sm tw-bg-white disabled:tw-opacity-40">
+                ←
               </button>
-              <span className="tw-text-sm tw-text-slate-600">Pagina {paginaCorrente} di {pagineTotali}</span>
+              {Array.from({ length: pagineTotali }, (_, i) => i + 1).map(n => (
+                <button key={n} type="button" onClick={() => setPagina(n)} aria-label={`Pagina ${n}`}
+                  className={`tw-py-2 tw-px-3 tw-rounded-lg tw-border tw-text-sm tw-min-w-[40px] ${n === paginaCorrente ? 'tw-bg-indigo-600 tw-text-white tw-border-indigo-600 tw-font-semibold' : 'tw-bg-white tw-border-slate-300'}`}>
+                  {n}
+                </button>
+              ))}
               <button type="button" disabled={paginaCorrente >= pagineTotali} onClick={() => setPagina(p => p + 1)}
-                className="tw-py-2 tw-px-4 tw-rounded-lg tw-border tw-border-slate-300 tw-text-sm tw-bg-white disabled:tw-opacity-40">
-                Successiva →
+                className="tw-py-2 tw-px-3 tw-rounded-lg tw-border tw-border-slate-300 tw-text-sm tw-bg-white disabled:tw-opacity-40">
+                →
               </button>
             </div>
           )}
