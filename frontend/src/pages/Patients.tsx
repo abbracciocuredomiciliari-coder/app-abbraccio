@@ -44,6 +44,7 @@ import { Modal } from '../components/ui/Modal';
 import { Loading } from '../components/ui/Loading';
 import { Dropdown } from '../components/ui/Dropdown';
 import MappaZona from '../components/MappaZona';
+import { numeroWhatsApp } from '../components/WhatsAppDisponibilita';
 import NuovaAttivitaForm from '../components/NuovaAttivitaForm';
 import CalcolatorePreventivoListino, { RisultatoCalcolatore } from '../components/CalcolatorePreventivoListino';
 
@@ -552,16 +553,29 @@ function Patients() {
       });
       const docCreato = res.data;
       const emailPaziente = preventivoRapidoPaziente.email || '';
+      const telPaziente = preventivoRapidoPaziente.contactPhone || '';
       let msg = `✅ Preventivo ${docCreato?.numero || ''} generato! Lo trovi in Gestione Fatturazione — NON inviato al paziente.`;
-      if (emailPaziente && confirm(`Preventivo ${docCreato?.numero || ''} generato.\n\nInviarlo subito via email a ${emailPaziente}?\n(Annulla = resta solo salvato, lo invii dopo da Gestione Fatturazione)`)) {
+      let inviato = false;
+      if (emailPaziente && confirm(`Preventivo ${docCreato?.numero || ''} generato.\n\nInviarlo subito via EMAIL a ${emailPaziente}?\n(OK = email · Annulla = offro WhatsApp o niente)`)) {
         try {
           await api.post(`/fatturazione-documenti/${docCreato._id}/invia-email`, {
             email: emailPaziente,
             nome: `${preventivoRapidoPaziente.firstName} ${preventivoRapidoPaziente.lastName}`.trim(),
           });
           msg = `✅ Preventivo ${docCreato.numero} generato e inviato via email a ${emailPaziente}.`;
+          inviato = true;
         } catch {
           msg = `⚠️ Preventivo ${docCreato.numero} generato ma email NON inviata — riprova da Gestione Fatturazione.`;
+        }
+      }
+      if (!inviato && telPaziente && numeroWhatsApp(telPaziente) && confirm(`Inviarlo via WHATSAPP al ${telPaziente}?\nSi apre WhatsApp con il link per visionare e firmare il preventivo.`)) {
+        try {
+          const l = await api.post(`/fatturazione-documenti/${docCreato._id}/link-condivisione`);
+          const testo = `Buongiorno ${preventivoRapidoPaziente.firstName || ''}, le inviamo il preventivo ${docCreato.numero} di Abbraccio Cure Domiciliari.\n\nPuoi visionarlo e firmarlo online da questo link:\n${l.data.url}`;
+          window.open(`https://wa.me/${numeroWhatsApp(telPaziente)}?text=${encodeURIComponent(testo)}`, '_blank');
+          msg = `✅ Preventivo ${docCreato.numero} generato — WhatsApp aperto per l'invio a ${telPaziente}.`;
+        } catch {
+          msg = `⚠️ Preventivo ${docCreato.numero} generato ma link WhatsApp non creato — riprova da Gestione Fatturazione.`;
         }
       }
       setSuccess(msg);

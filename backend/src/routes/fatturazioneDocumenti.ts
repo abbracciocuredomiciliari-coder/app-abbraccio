@@ -82,7 +82,7 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
     if (patient) filtro.patient = patient;
     if (tipo) filtro.tipo = tipo;
     let documenti = await DocumentoFatturazione.find(filtro)
-      .populate('patient', 'firstName lastName codiceFiscale address email tipoGestione categoriaPrivata')
+      .populate('patient', 'firstName lastName codiceFiscale address email contactPhone tipoGestione categoriaPrivata')
       .sort({ data: -1 });
     if (area === 'consulenza') {
       documenti = documenti.filter((d: any) => isDocConsulenza(d));
@@ -500,6 +500,27 @@ router.get('/:id/firmato', authenticateToken, async (req: Request, res: Response
   } catch (error: any) {
     console.error('[Fatturazione firmato] Errore:', error);
     return res.status(500).json({ message: 'Errore nella generazione del PDF firmato', error: error.message });
+  }
+});
+
+// POST /api/fatturazione-documenti/:id/link-condivisione — link pubblico del documento
+// per condividerlo via WhatsApp/SMS (firma inclusa per i documenti non firmati)
+router.post('/:id/link-condivisione', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('fatturazione_documenti', 'UPDATE'), async (req: Request, res: Response) => {
+  try {
+    const doc = await DocumentoFatturazione.findById(req.params.id);
+    if (!doc) return res.status(404).json({ message: 'Documento non trovato' });
+    if (doc.tipoDocumentoFiscale === 'nota_credito') {
+      // La NC non si firma: il link firma non serve, si allega solo il PDF via email
+      return res.status(400).json({ message: 'La nota di credito va inviata come allegato email, non con link firma' });
+    }
+    if (!doc.firma?.token) {
+      doc.firma = { ...(doc.firma || {}), token: crypto.randomBytes(32).toString('hex') } as any;
+      await doc.save();
+    }
+    const frontendUrl = process.env.FRONTEND_URL || 'https://app.abbracciocuredomiciliari.it';
+    return res.json({ token: doc.firma.token, url: `${frontendUrl}/firma-documento?token=${doc.firma.token}`, firmato: !!doc.firma.firmato });
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore nella generazione del link', error: error.message });
   }
 });
 

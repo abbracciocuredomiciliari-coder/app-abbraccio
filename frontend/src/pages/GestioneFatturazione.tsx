@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../api/api';
 import { useAuth } from '../context/AuthContext';
 import { useModalita } from '../context/ModalitaContext';
-import { Receipt, Calendar, FileText, Printer, User, Filter, ChevronDown, ChevronUp, Building2, Download, Mail, Eye, Pencil, Trash2, Archive } from 'lucide-react';
+import { Receipt, Calendar, FileText, Printer, User, Filter, ChevronDown, ChevronUp, Building2, Download, Mail, Eye, Pencil, Trash2, Archive, MessageCircle, X, Send } from 'lucide-react';
 import { Button } from '../components/ui/Button';
+import { numeroWhatsApp } from '../components/WhatsAppDisponibilita';
 
 interface Patient {
   _id: string;
@@ -13,6 +14,7 @@ interface Patient {
   codiceFiscale?: string;
   address?: string;
   email?: string;
+  contactPhone?: string;
 }
 
 interface GiornoSettimana {
@@ -116,6 +118,9 @@ export default function GestioneFatturazione({ archivioOnly = false }: GestioneF
   const [numeroModalDoc, setNumeroModalDoc] = useState<DocumentoFatturazione | null>(null);
   const [numeroNuovo, setNumeroNuovo] = useState('');
   const [numeroLoading, setNumeroLoading] = useState(false);
+  const [waModalDoc, setWaModalDoc] = useState<DocumentoFatturazione | null>(null);
+  const [waPhone, setWaPhone] = useState('');
+  const [waLoading, setWaLoading] = useState(false);
 
   const [editModalDoc, setEditModalDoc] = useState<DocumentoFatturazione | null>(null);
   const [editBollo, setEditBollo] = useState<boolean | null>(null); // null = automatico per legge
@@ -248,6 +253,33 @@ const [preventivoIva, setPreventivoIva] = useState(0);
       alert(err?.response?.data?.message || 'Errore nell\'invio dell\'email');
     } finally {
       setEmailSending(false);
+    }
+  };
+
+  const apriWhatsApp = (doc: DocumentoFatturazione) => {
+    setWaModalDoc(doc);
+    setWaPhone(doc.patient?.contactPhone || '');
+    setWaLoading(false);
+  };
+
+  const chiudiWhatsApp = () => { setWaModalDoc(null); setWaPhone(''); setWaLoading(false); };
+
+  const inviaWhatsApp = async () => {
+    if (!waModalDoc) return;
+    const num = numeroWhatsApp(waPhone);
+    if (!num) { alert('Numero di telefono non valido per WhatsApp'); return; }
+    setWaLoading(true);
+    try {
+      const res = await api.post(`/fatturazione-documenti/${waModalDoc._id}/link-condivisione`);
+      const { url } = res.data;
+      const nome = `${waModalDoc.patient?.firstName || ''}`.trim() || 'Gentile Cliente';
+      const label = waModalDoc.tipo === 'fattura' ? 'la fattura' : 'il preventivo';
+      const testo = `Buongiorno ${nome}, le inviamo ${label} ${waModalDoc.numero} di Abbraccio Cure Domiciliari.\n\nPuoi visionarlo e firmarlo online da questo link:\n${url}`;
+      window.open(`https://wa.me/${num}?text=${encodeURIComponent(testo)}`, '_blank');
+      chiudiWhatsApp();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore nella generazione del link WhatsApp');
+      setWaLoading(false);
     }
   };
 
@@ -751,6 +783,9 @@ const [preventivoIva, setPreventivoIva] = useState(0);
               <button onClick={() => scaricaDocumentoFirmato(doc)} title="Scarica PDF firmato" style={{ background: '#dcfce7', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#166534' }}><Download size={14} /></button>
             )}
             <button onClick={() => apriInvioEmail(doc)} title="Invia via email" style={{ background: '#f0fdf4', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#16a34a' }}><Mail size={14} /></button>
+            {!isNC && (
+              <button onClick={() => apriWhatsApp(doc)} title="Invia via WhatsApp (link per visionare e firmare)" style={{ background: '#dcfce7', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#15803d' }}><MessageCircle size={14} /></button>
+            )}
             {doc.stato === 'emesso' && !doc.firma?.email && !doc.firma?.token && (
               <button onClick={() => apriModificaVoci(doc)} title="Modifica voci" style={{ background: '#e0f2fe', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#0284c7' }}><Pencil size={14} /></button>
             )}
@@ -1240,6 +1275,43 @@ const [preventivoIva, setPreventivoIva] = useState(0);
                 <button type="submit" disabled={emailSending} style={{ padding: '10px 18px', borderRadius: '8px', border: 'none', background: '#16a34a', color: 'white', cursor: 'pointer', fontWeight: 700 }}>{emailSending ? 'Invio...' : 'Invia'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Modal invio WhatsApp */}
+      {waModalDoc && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '40px 16px', zIndex: 1200 }} onClick={chiudiWhatsApp}>
+          <div style={{ background: 'white', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '420px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ margin: 0, color: '#15803d', fontSize: '1.1rem', fontWeight: 700 }}>
+                <MessageCircle size={18} style={{ verticalAlign: '-3px', marginRight: '6px' }} />
+                Invia {waModalDoc.tipo === 'fattura' ? 'Fattura' : 'Preventivo'} via WhatsApp
+              </h3>
+              <button onClick={chiudiWhatsApp} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#6b7280' }}><X size={20} /></button>
+            </div>
+            <p style={{ margin: '0 0 14px', padding: '10px 12px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', fontSize: '0.82rem', color: '#166534' }}>
+              Si apre WhatsApp con un messaggio pronto che contiene il <strong>link per visionare e firmare il documento online</strong>.
+            </p>
+            <div style={{ marginBottom: '20px' }}>
+              <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 600, marginBottom: '6px' }}>Telefono destinatario</label>
+              <input
+                type="tel"
+                required
+                value={waPhone}
+                onChange={(e) => setWaPhone(e.target.value)}
+                placeholder="Es. 3331234567"
+                style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db', boxSizing: 'border-box' }}
+              />
+              {!waModalDoc.patient?.contactPhone && (
+                <p style={{ margin: '8px 0 0', fontSize: '0.78rem', color: '#92400e' }}>⚠ Nessun telefono in anagrafica paziente — inseriscilo qui.</p>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+              <button type="button" onClick={chiudiWhatsApp} style={{ padding: '10px 16px', borderRadius: '8px', border: '1px solid #d1d5db', background: '#f9fafb', cursor: 'pointer', fontWeight: 600 }}>Annulla</button>
+              <button type="button" onClick={inviaWhatsApp} disabled={waLoading || !waPhone.trim()} style={{ padding: '10px 18px', borderRadius: '8px', border: 'none', background: '#16a34a', color: 'white', cursor: 'pointer', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Send size={14} /> {waLoading ? 'Apro…' : 'Apri WhatsApp'}
+              </button>
+            </div>
           </div>
         </div>
       )}

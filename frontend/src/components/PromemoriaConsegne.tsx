@@ -36,6 +36,13 @@ export default function PromemoriaConsegne() {
       const lista: PromItem[] = data.items || [];
       setItems(lista);
 
+      // Scala dal popup e dai "già notificati" le lavorazioni chiuse/gestite
+      // altrove: l'alert di una consegna gestita non deve restare aperto.
+      const ancoraAperte = new Set(lista.map(p => `${p.source}:${p.id}`));
+      const chiaviOggi = new Set(lista.map(p => `${chiaveOggi()}:${p.source}:${p.id}`));
+      setAlertOrario(v => v.filter(p => ancoraAperte.has(`${p.source}:${p.id}`)));
+      notificati.current.forEach(k => { if (!chiaviOggi.has(k)) notificati.current.delete(k); });
+
       // Alert a orario: orario <= adesso e non ancora notificato oggi
       const adesso = new Date();
       const hhmm = `${String(adesso.getHours()).padStart(2, '0')}:${String(adesso.getMinutes()).padStart(2, '0')}`;
