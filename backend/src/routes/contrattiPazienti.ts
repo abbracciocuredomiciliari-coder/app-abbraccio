@@ -592,6 +592,42 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/contratti-pazienti/pipeline-intermediazione — contratti dell'area
+// intermediazione con lo stato del percorso: emesso → accettato/firmato →
+// pagato → fatturato. Serve per i percorsi distinti in Amministrazione unica.
+router.get('/pipeline-intermediazione', authenticateToken, authorizeRole(...RUOLI_GESTIONE), async (_req: Request, res: Response) => {
+  try {
+    const contratti = await ContrattoPaziente.find({
+      $or: [{ contesto: 'intermediazione' }, { richiestaId: { $ne: null } }],
+    })
+      .populate('patient', 'firstName lastName email')
+      .sort({ data: -1 })
+      .lean();
+
+    const ids = contratti.map(c => c._id);
+    const richieste = await BadanteIntermediazione.find({ contrattoId: { $in: ids } })
+      .select('contrattoId fatturaId stato')
+      .lean();
+    const richByContratto = new Map(richieste.map(r => [String((r as any).contrattoId), r]));
+
+    const fatture = await DocumentoFatturazione.find({ riferimentoTipo: 'badante', tipo: 'fattura' })
+      .select('riferimentoId numero')
+      .lean();
+    const fattByRef = new Map(fatture.map(f => [String((f as any).riferimentoId), f]));
+
+    const out = contratti.map(c => {
+      const ric = richByContratto.get(String(c._id));
+      const fattura = fattByRef.get(String(c._id))
+        || (ric ? fattByRef.get(String(ric._id)) : undefined)
+        || (ric?.fatturaId ? { _id: ric.fatturaId, numero: undefined } : undefined);
+      return { ...c, fatturaId: fattura?._id || null, fatturaNumero: (fattura as any)?.numero || null };
+    });
+    return res.json(out);
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore nel caricamento della pipeline intermediazione', error: error.message });
+  }
+});
+
 // GET /api/contratti-pazienti/anteprima/:token — anteprima pubblica del contratto (lettura prima della firma)
 router.get('/anteprima/:token', async (req: Request, res: Response) => {
   try {
@@ -987,6 +1023,62 @@ async function generaNumeroFatturaCf(): Promise<string> {
   return numero;
 }
 
+// PATCH /api/contratti-pazienti/:id/accetta — accettazione ufficio del contratto
+// (senza firma digitale del cliente): entra nel flusso "pronto per fatturazione".
+router.patch('/:id/accetta', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('contratti_pazienti', 'UPDATE'), async (req: AuthRequest, res: Response) => {
+  try {
+    const contratto = await ContrattoPaziente.findById(req.params.id);
+    if (!contratto) return res.status(404).json({ message: 'Contratto non trovato' });
+    const accetta = req.body.accettato !== false;
+    if (!accetta) {
+      if (contratto.stato === 'firmato') {
+        return res.status(400).json({ message: 'Il contratto è firmato dal cliente: l\'accettazione non è revocabile da ufficio' });
+      }
+      contratto.accettato = false;
+      contratto.accettatoIl = undefined;
+      contratto.accettatoDa = undefined;
+    } else {
+      if (contratto.accettato || contratto.stato === 'firmato') return res.json(contratto);
+      const user = req.user as { name?: string; email?: string } | undefined;
+      contratto.accettato = true;
+      contratto.accettatoIl = new Date();
+      contratto.accettatoDa = user?.name || user?.email;
+    }
+    await contratto.save();
+    return res.json(contratto);
+  } catch (error: any) {
+    return res.status(500).json({ message: "Errore nell'aggiornamento dell'accettazione", error: error.message });
+  }
+});
+
+// PATCH /api/contratti-pazienti/:id/pagato — il cliente ha pagato il
+// corrispettivo: il contratto deve passare a fatturazione.
+router.patch('/:id/pagato', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('contratti_pazienti', 'UPDATE'), async (req: AuthRequest, res: Response) => {
+  try {
+    const contratto = await ContrattoPaziente.findById(req.params.id);
+    if (!contratto) return res.status(404).json({ message: 'Contratto non trovato' });
+    const pagato = req.body.pagato !== false;
+    if (pagato) {
+      if (contratto.stato !== 'firmato' && !contratto.accettato) {
+        return res.status(400).json({ message: 'Il contratto deve essere prima accettato (firma del cliente o accettazione ufficio)' });
+      }
+      if (contratto.pagato) return res.json(contratto);
+      const user = req.user as { name?: string; email?: string } | undefined;
+      contratto.pagato = true;
+      contratto.pagatoIl = new Date();
+      contratto.pagatoDa = user?.name || user?.email;
+    } else {
+      contratto.pagato = false;
+      contratto.pagatoIl = undefined;
+      contratto.pagatoDa = undefined;
+    }
+    await contratto.save();
+    return res.json(contratto);
+  } catch (error: any) {
+    return res.status(500).json({ message: "Errore nell'aggiornamento del pagamento", error: error.message });
+  }
+});
+
 // POST /api/contratti-pazienti/:id/fattura — fattura il corrispettivo del contratto
 // firmato (imponibile + IVA 22%). Funziona anche per contratti orfani: se la
 // richiesta esiste ancora viene marcata 'fatturata', altrimenti la fattura si
@@ -995,8 +1087,8 @@ router.post('/:id/fattura', authenticateToken, authorizeRole(...RUOLI_GESTIONE),
   try {
     const contratto = await ContrattoPaziente.findById(req.params.id);
     if (!contratto) return res.status(404).json({ message: 'Contratto non trovato' });
-    if (contratto.stato !== 'firmato') {
-      return res.status(400).json({ message: 'Il contratto deve essere firmato prima di emettere fattura' });
+    if (contratto.stato !== 'firmato' && !contratto.accettato) {
+      return res.status(400).json({ message: 'Il contratto deve essere accettato (firma del cliente o accettazione ufficio) prima di emettere fattura' });
     }
 
     const richiesta = contratto.richiestaId ? await BadanteIntermediazione.findById(contratto.richiestaId) : null;

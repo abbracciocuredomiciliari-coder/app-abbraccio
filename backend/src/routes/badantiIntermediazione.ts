@@ -156,7 +156,7 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
     const richieste = await BadanteIntermediazione.find(filtro)
       .populate('patient', 'firstName lastName codiceFiscale email tipoGestione')
       .populate('preventivoId', 'numero stato totale totaleMensileStimato')
-      .populate('contrattoId', 'stato email dataFirma allegatoFileName token nome')
+      .populate('contrattoId', 'stato email dataFirma allegatoFileName token nome accettato pagato')
       .populate('fatturaId', 'numero stato totale')
       .populate('fattureGestione', 'numero stato totale data')
       .sort({ createdAt: -1 });
@@ -348,7 +348,7 @@ router.get('/archivio/contratti', authenticateToken, authorizeRole(...RUOLI_GEST
   try {
     const richieste = await BadanteIntermediazione.find({ contrattoId: { $ne: null } })
       .populate('patient', 'firstName lastName codiceFiscale email')
-      .populate('contrattoId', 'stato email dataFirma allegatoFileName token nome importo consensoGdprId')
+      .populate('contrattoId', 'stato email dataFirma allegatoFileName token nome importo consensoGdprId accettato pagato')
       .select('-simulazione')
       .sort({ createdAt: -1 })
       .lean();

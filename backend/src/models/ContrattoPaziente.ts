@@ -19,6 +19,14 @@ export interface IContrattoPaziente extends Document {
   preventivoId?: Types.ObjectId; // preventivo (DocumentoFatturazione) allegato alla richiesta firma
   richiestaId?: Types.ObjectId;  // richiesta intermediazione badanti collegata
   contesto?: string;             // es. 'intermediazione' → archivio GDPR/contratti dedicato
+  // Accettazione ufficio (senza firma digitale): il contratto entra nel flusso "pronto per fatturazione"
+  accettato?: boolean;
+  accettatoIl?: Date;
+  accettatoDa?: string;
+  // Il cliente ha pagato il corrispettivo: il contratto deve passare a fatturazione
+  pagato?: boolean;
+  pagatoIl?: Date;
+  pagatoDa?: string;
   allegatoFileName?: string;     // file preventivo caricato a mano
   allegatoContentType?: string;
   allegatoData?: Buffer;
@@ -44,6 +52,12 @@ const contrattoPazienteSchema = new Schema<IContrattoPaziente>(
     preventivoId: { type: Schema.Types.ObjectId, ref: 'DocumentoFatturazione' },
     richiestaId: { type: Schema.Types.ObjectId, ref: 'BadanteIntermediazione' },
     contesto: { type: String, trim: true },
+    accettato: { type: Boolean, default: false },
+    accettatoIl: { type: Date },
+    accettatoDa: { type: String, trim: true },
+    pagato: { type: Boolean, default: false },
+    pagatoIl: { type: Date },
+    pagatoDa: { type: String, trim: true },
     allegatoFileName: { type: String },
     allegatoContentType: { type: String },
     allegatoData: { type: Buffer },

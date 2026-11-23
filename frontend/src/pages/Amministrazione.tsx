@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../api/api';
 import { Plus, Euro, Send, Paperclip, AlertTriangle, RefreshCw, FileDown, Receipt, Archive, ClipboardList, Calculator, Tag, Inbox, ArrowRight, CheckCircle2 } from 'lucide-react';
+import ContrattiIntermediazionePanel from '../components/ContrattiIntermediazionePanel';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // AMMINISTRAZIONE UNICA — archivio condiviso dei documenti economici di tutte
@@ -667,16 +668,19 @@ export default function Amministrazione() {
 
       case 'documenti':
         return (
-          <div className="ab-panel">
-            <div className="ab-panel-head">
-              <h2 className="ab-h2">Documenti</h2>
-              <span className="ab-count">{righeVisibili.length} risultati</span>
+          <>
+            <div className="ab-panel">
+              <div className="ab-panel-head">
+                <h2 className="ab-h2">Documenti</h2>
+                <span className="ab-count">{righeVisibili.length} risultati</span>
+              </div>
+              <BarraFiltri mostraOrigine />
+              {righeVisibili.length === 0
+                ? <p className="ab-empty">Nessun documento corrisponde ai filtri selezionati.</p>
+                : <TabellaDocumenti rows={righeVisibili} />}
             </div>
-            <BarraFiltri mostraOrigine />
-            {righeVisibili.length === 0
-              ? <p className="ab-empty">Nessun documento corrisponde ai filtri selezionati.</p>
-              : <TabellaDocumenti rows={righeVisibili} />}
-          </div>
+            <ContrattiIntermediazionePanel />
+          </>
         );
 
       case 'incassi':
