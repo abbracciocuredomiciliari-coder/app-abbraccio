@@ -1667,12 +1667,12 @@ function WorkPlan() {
                             <Link2 size={16} />
                             <span>Registra</span>
                           </button>
-                          <button type="button" onClick={() => copiaLink(item._id)} style={{ background: copiedId === item._id ? '#10b981' : '#6c757d', padding: '8px 12px', fontSize: '0.8rem', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }} title={copiedId === item._id ? 'Link copiato!' : 'Copia link accesso'}>
+                          <button type="button" onClick={() => copiaLink(item._id)} style={{ background: copiedId === item._id ? '#10b981' : '#6c757d', padding: '8px 12px', fontSize: '0.8rem', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }} title={copiedId === item._id ? 'Link copiato!' : 'Link INTERNO: richiede account sul gestionale — per operatori esterni usa "Link accessi"'}>
                             <Copy size={16} />
-                            <span>{copiedId === item._id ? 'Copiato!' : 'Copia'}</span>
+                            <span>{copiedId === item._id ? 'Copiato!' : 'Copia interno'}</span>
                           </button>
                           {(user?.role === 'admin' || user?.role === 'coordinator') && (
-                            <button type="button" onClick={() => apriLinkModal(item)} style={{ background: item.linkAccessiJti ? '#0891b2' : '#0369a1', padding: '8px 12px', fontSize: '0.8rem', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }} title="Link diretto operatore: registrazione accessi/diario senza login">
+                            <button type="button" onClick={() => apriLinkModal(item)} style={{ background: item.linkAccessiJti ? '#0891b2' : '#0369a1', padding: '8px 12px', fontSize: '0.8rem', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }} title="Link ESTERNO per l'operatore: registra accessi/diario SENZA login — da inviare via WhatsApp/email">
                               <KeyRound size={16} />
                               <span>Link accessi{item.linkAccessiJti ? ' ✓' : ''}</span>
                             </button>
