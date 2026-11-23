@@ -48,19 +48,32 @@ async function raccogliRighe(filtroOrigine?: string): Promise<any[]> {
       const docs = await DocumentoFatturazione.find()
         .populate('patient', 'firstName lastName codiceFiscale tipoGestione categoriaPrivata')
         .sort({ data: -1 }).limit(600).lean();
+      // L'incasso vive sulla FATTURA: il preventivo eredita lo stato della fattura
+      // generata da lui (documentoOrigineId). Senza fattura → nessuno stato di incasso.
+      const prevIds = docs.filter((d: any) => d.tipo === 'preventivo').map((d: any) => d._id);
+      const fattureDaPrev = prevIds.length
+        ? await DocumentoFatturazione.find({ tipo: 'fattura', documentoOrigineId: { $in: prevIds } })
+            .select('documentoOrigineId numero pagamento totale data').lean()
+        : [];
+      const fattPerPrev = new Map(fattureDaPrev.map((f: any) => [String(f.documentoOrigineId), f]));
       docs.forEach((d: any) => {
         const orig = d.tipoDocumentoFiscale === 'nota_credito' ? 'nota_credito' : d.tipo;
         if (origine && orig !== origine) return;
+        const fatt = d.tipo === 'preventivo' ? fattPerPrev.get(String(d._id)) as any : undefined;
+        const incassi = (fatt || d).pagamento?.incassi || [];
         righe.push({
           id: String(d._id), origine: orig, area: areaDiDocumento(d),
           numero: d.numero, soggetto: `${d.patient?.firstName || ''} ${d.patient?.lastName || ''}`.trim() || '—',
           data: d.data, totale: d.totale,
           statoDoc: d.stato, dataTrasmissione: d.dataTrasmissione,
-          statoPagamento: d.pagamento?.stato || (d.tipo === 'fattura' ? 'da_incassare' : undefined),
-          scadenzaPagamento: d.pagamento?.scadenza,
-          incassato: (d.pagamento?.incassi || []).reduce((s: number, i: any) => s + (i.importo || 0), 0),
+          statoPagamento: d.tipo === 'preventivo'
+            ? (fatt ? (fatt.pagamento?.stato || 'da_incassare') : undefined)
+            : (d.pagamento?.stato || (d.tipo === 'fattura' ? 'da_incassare' : undefined)),
+          scadenzaPagamento: (fatt || d).pagamento?.scadenza,
+          incassato: incassi.reduce((s: number, i: any) => s + (i.importo || 0), 0),
           praticaTipo: 'paziente', praticaId: String(d.patient?._id || ''),
-          collegato: d.documentoOrigineId ? String(d.documentoOrigineId) : undefined,
+          collegato: d.documentoOrigineId ? String(d.documentoOrigineId) : (fatt ? String(fatt._id) : undefined),
+          nota: fatt ? `Fatturato con ${fatt.numero}` : undefined,
           cfMancante: d.tipo === 'fattura' && !d.patient?.codiceFiscale,
           aggiornatoIl: d.updatedAt, creatoIl: d.createdAt,
         });
