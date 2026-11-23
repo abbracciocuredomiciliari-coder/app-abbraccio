@@ -785,7 +785,19 @@ function WorkPlan() {
   };
 
   const copiaLink = async (id: string) => {
-    const url = `${window.location.origin}/accesso/${id}`;
+    // Admin/coordinator: copia il link DIRETTO operatore (/accessi-diretti/…)
+    // che apre accessi e diario senza login — se non esiste lo genera ora.
+    // Altri ruoli: link interno /accesso/<id> (richiede account gestionale).
+    let url = `${window.location.origin}/accesso/${id}`;
+    if (user?.role === 'admin' || user?.role === 'coordinator') {
+      try {
+        const stato = await api.get(`/workplan/${id}/link-accessi`);
+        url = stato.data?.url || (await api.post(`/workplan/${id}/link-accessi`, {})).data?.url || url;
+      } catch (e: any) {
+        setError(e?.response?.data?.message || 'Impossibile generare il link diretto: assegna prima un operatore al piano');
+        return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(url);
     } catch {
@@ -1667,9 +1679,9 @@ function WorkPlan() {
                             <Link2 size={16} />
                             <span>Registra</span>
                           </button>
-                          <button type="button" onClick={() => copiaLink(item._id)} style={{ background: copiedId === item._id ? '#10b981' : '#6c757d', padding: '8px 12px', fontSize: '0.8rem', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }} title={copiedId === item._id ? 'Link copiato!' : 'Link INTERNO: richiede account sul gestionale — per operatori esterni usa "Link accessi"'}>
+                          <button type="button" onClick={() => copiaLink(item._id)} style={{ background: copiedId === item._id ? '#10b981' : '#6c757d', padding: '8px 12px', fontSize: '0.8rem', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }} title={copiedId === item._id ? 'Link copiato!' : 'Copia il link da inviare all\'operatore: apre accessi/diario SENZA login (lo genera se non esiste)'}>
                             <Copy size={16} />
-                            <span>{copiedId === item._id ? 'Copiato!' : 'Copia interno'}</span>
+                            <span>{copiedId === item._id ? 'Copiato!' : 'Copia link'}</span>
                           </button>
                           {(user?.role === 'admin' || user?.role === 'coordinator') && (
                             <button type="button" onClick={() => apriLinkModal(item)} style={{ background: item.linkAccessiJti ? '#0891b2' : '#0369a1', padding: '8px 12px', fontSize: '0.8rem', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }} title="Link ESTERNO per l'operatore: registra accessi/diario SENZA login — da inviare via WhatsApp/email">
