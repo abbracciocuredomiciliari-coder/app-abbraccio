@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { Syringe, HeartPulse, ClipboardList, Plus, X, ChevronLeft, ChevronRight, Calendar, Clock, User, CheckCircle, Trash2, ChevronDown, ChevronUp, UserCheck, Eye, TestTube2, Bandage, Activity, CalendarDays, Users, Copy, Search, Download, Mail, Pencil, FileText, Calculator } from 'lucide-react';
 import CalcolatorePreventivoListino, { RisultatoCalcolatore } from '../components/CalcolatorePreventivoListino';
 import RicercaSelect from '../components/RicercaSelect';
+import { apriRegistroAccessi } from '../utils/registroAccessi';
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getDaysInMonth(y: number, m: number) { return new Date(y, m + 1, 0).getDate(); }
 function getFirstDayOfMonth(y: number, m: number) { const d = new Date(y, m, 1).getDay(); return d === 0 ? 6 : d - 1; }
@@ -404,6 +405,9 @@ export default function CentroPrenotazioni() {
     const [errPiano, setErrPiano] = useState('');
     const [okPiano, setOkPiano] = useState('');
     const [copiedId, setCopiedId] = useState<string | null>(null);
+    const [regDa, setRegDa] = useState('');
+    const [regA, setRegA] = useState('');
+    const [regBusy, setRegBusy] = useState(false);
     const [dettaglioPiano, setDettaglioPiano] = useState<Piano | null>(null);
     const [editingPiano, setEditingPiano] = useState<Piano | null>(null);
     const [rigenerandoDoc, setRigenerandoDoc] = useState(false);
@@ -753,6 +757,28 @@ export default function CentroPrenotazioni() {
         }
         setCopiedId(id);
         setTimeout(() => setCopiedId(null), 2000);
+    };
+    // Scarica il registro accessi / foglio firme del piano in dettaglio
+    const scaricaRegistroPiano = async (stampa: boolean) => {
+        if (!dettaglioPiano) return;
+        setRegBusy(true);
+        try {
+            const params: any = {};
+            if (regDa) params.dataInizio = regDa;
+            if (regA) params.dataFine = regA;
+            const res = await api.get(`/workplan/${dettaglioPiano._id}/accessi/export`, { params });
+            if (!res.data?.accessi?.length) {
+                alert('Nessun accesso registrato nel periodo selezionato.');
+                return;
+            }
+            apriRegistroAccessi(res.data, stampa);
+        }
+        catch (e: any) {
+            alert(e?.response?.data?.message || 'Errore caricamento registro accessi');
+        }
+        finally {
+            setRegBusy(false);
+        }
     };
     const pianiFiltrati = useMemo(() => {
         let list = piani.filter(w => w.status !== 'cancelled');
@@ -1268,6 +1294,25 @@ export default function CentroPrenotazioni() {
               <div><strong>Costo paziente:</strong> €{(dettaglioPiano.costoPrestazione || 0).toFixed(2)}</div>
               {dettaglioPiano.tipoCompenso && dettaglioPiano.tipoCompenso !== 'nessuno' && <div><strong>Compenso operatore:</strong> {dettaglioPiano.tipoCompenso} — €{(dettaglioPiano.tariffa || 0).toFixed(2)}</div>}
               {dettaglioPiano.notes && <div><strong>Note:</strong> {dettaglioPiano.notes}</div>}
+            </div>
+            {/* ── Registro accessi e foglio firme ── */}
+            <div className="tw-mt-5 tw-border tw-border-slate-200 tw-rounded-xl tw-p-3 tw-bg-slate-50">
+              <p className="tw-text-xs tw-font-bold tw-text-slate-600 tw-m-0 tw-mb-2">📄 Registro accessi e foglio firme</p>
+              <div className="tw-flex tw-gap-2 tw-items-end tw-flex-wrap">
+                <label className="tw-text-xs tw-text-slate-500 tw-flex-1 tw-min-w-[110px]">Da data
+                  <input type="date" value={regDa} onChange={e => setRegDa(e.target.value)} className="tw-mt-1 tw-w-full tw-py-1.5 tw-px-2 tw-rounded-md tw-border tw-border-slate-300 tw-text-sm tw-box-border" />
+                </label>
+                <label className="tw-text-xs tw-text-slate-500 tw-flex-1 tw-min-w-[110px]">A data
+                  <input type="date" value={regA} onChange={e => setRegA(e.target.value)} className="tw-mt-1 tw-w-full tw-py-1.5 tw-px-2 tw-rounded-md tw-border tw-border-slate-300 tw-text-sm tw-box-border" />
+                </label>
+                <button type="button" onClick={() => scaricaRegistroPiano(false)} disabled={regBusy} className="tw-py-2 tw-px-3 tw-rounded-lg tw-border-0 tw-bg-sky-600 hover:tw-bg-sky-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-text-sm disabled:tw-opacity-50">
+                  {regBusy ? '⏳…' : '👁️ Apri PDF'}
+                </button>
+                <button type="button" onClick={() => scaricaRegistroPiano(true)} disabled={regBusy} className="tw-py-2 tw-px-3 tw-rounded-lg tw-border-0 tw-bg-emerald-600 hover:tw-bg-emerald-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-text-sm disabled:tw-opacity-50">
+                  🖨️ Stampa
+                </button>
+              </div>
+              <p className="tw-text-[0.7rem] tw-text-slate-400 tw-m-0 tw-mt-1.5">Vuoto = mese corrente · include ore, lavori eseguiti e firme di operatore e paziente</p>
             </div>
             <div className="tw-flex tw-gap-2.5 tw-mt-6 tw-justify-end tw-flex-wrap">
               <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border tw-border-slate-200 tw-bg-white tw-cursor-pointer tw-text-slate-700 tw-font-semibold hover:tw-bg-slate-50" onClick={() => setDettaglioPiano(null)}>Chiudi</button>
