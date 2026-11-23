@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api/api';
 import { useToast } from '../hooks/useToast';
 import { Video, Loader2, Calendar, Clock, User } from 'lucide-react';
+import { formatOreMinuti } from '../utils/format';
 
 type Teleconsulto = {
   _id: string;
@@ -56,7 +57,7 @@ export default function TelemedicinaPaziente() {
                 <div>
                   <h2 className="font-semibold text-lg">{t.titolo}</h2>
                   <p className="text-sm text-slate-500 flex items-center gap-1"><User size={14} /> {professioni[t.professione] || t.professione}</p>
-                  <p className="text-sm text-slate-500 flex items-center gap-1"><Calendar size={14} /> {new Date(t.dataOra).toLocaleString('it-IT')} · <Clock size={14} /> {t.durataMinuti} min</p>
+                  <p className="text-sm text-slate-500 flex items-center gap-1"><Calendar size={14} /> {new Date(t.dataOra).toLocaleString('it-IT')} · <Clock size={14} /> {formatOreMinuti(t.durataMinuti)}</p>
                 </div>
                 <span className={`px-2 py-1 rounded-full text-xs font-semibold ${t.stato === 'in_corso' ? 'bg-amber-100 text-amber-800' : t.stato === 'completato' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'}`}>
                   {t.stato.replace('_', ' ')}

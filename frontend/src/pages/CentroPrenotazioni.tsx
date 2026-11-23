@@ -7,6 +7,7 @@ import CalcolatorePreventivoListino, { RisultatoCalcolatore } from '../component
 import RicercaSelect from '../components/RicercaSelect';
 import { apriRegistroAccessi } from '../utils/registroAccessi';
 import { condividiWhatsAppLinkOperatore, inviaEmailLinkOperatore } from '../utils/linkOperatore';
+import { formatOreMinuti } from '../utils/format';
 import FoglioFirmaPanel from '../components/FoglioFirmaPanel';
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getDaysInMonth(y: number, m: number) { return new Date(y, m + 1, 0).getDate(); }
@@ -1310,7 +1311,7 @@ export default function CentroPrenotazioni() {
               <div><strong>Attività:</strong> {dettaglioPiano.task}</div>
               {(dettaglioPiano.categories || []).length > 0 && <div><strong>Categorie/fabbisogni:</strong> {(dettaglioPiano.categories || []).join(', ')}</div>}
               <div><strong>Operatore:</strong> {dettaglioPiano.staff?.firstName ? `${dettaglioPiano.staff.firstName} ${dettaglioPiano.staff.lastName} — ${dettaglioPiano.staff.role || ''}` : 'Da assegnare'}</div>
-              <div><strong>Periodo:</strong> {new Date(dettaglioPiano.date).toLocaleDateString('it-IT')}{dettaglioPiano.dataFine ? ` → ${new Date(dettaglioPiano.dataFine).toLocaleDateString('it-IT')}` : ''}{dettaglioPiano.time ? ` · ore ${dettaglioPiano.time}` : ''}{dettaglioPiano.duration ? ` · ${dettaglioPiano.duration} min` : ''}</div>
+              <div><strong>Periodo:</strong> {new Date(dettaglioPiano.date).toLocaleDateString('it-IT')}{dettaglioPiano.dataFine ? ` → ${new Date(dettaglioPiano.dataFine).toLocaleDateString('it-IT')}` : ''}{dettaglioPiano.time ? ` · ore ${dettaglioPiano.time}` : ''}{dettaglioPiano.duration ? ` · ${formatOreMinuti(dettaglioPiano.duration)}` : ''}</div>
               {(dettaglioPiano.giorniSettimana || []).length > 0 && <div><strong>Giorni ricorrenti:</strong> {(dettaglioPiano.giorniSettimana || []).map((g: any) => GIORNI_SETT[(g.giorno + 6) % 7]).join(', ')}</div>}
               <div><strong>Costo paziente:</strong> €{(dettaglioPiano.costoPrestazione || 0).toFixed(2)}</div>
               {dettaglioPiano.tipoCompenso && dettaglioPiano.tipoCompenso !== 'nessuno' && <div><strong>Compenso operatore:</strong> {dettaglioPiano.tipoCompenso} — €{(dettaglioPiano.tariffa || 0).toFixed(2)}</div>}

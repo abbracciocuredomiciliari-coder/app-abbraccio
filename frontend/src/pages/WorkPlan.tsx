@@ -6,6 +6,7 @@ import { useModalita } from '../context/ModalitaContext';
 import RicercaSelect from '../components/RicercaSelect';
 import { apriRegistroAccessi } from '../utils/registroAccessi';
 import { condividiWhatsAppLinkOperatore } from '../utils/linkOperatore';
+import { formatOreMinuti } from '../utils/format';
 import FoglioFirmaPanel from '../components/FoglioFirmaPanel';
 import EsamiStrumentali from './EsamiStrumentali';
 import {
@@ -1385,16 +1386,16 @@ function WorkPlan() {
                     )}
                     {g.attivo && activeTab === 'assistenziale' && (
                       <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', margin: 0 }}>
-                        Minuti/accesso:
+                        Ore/accesso:
                         <input
                           type="number"
-                          min="15"
-                          step="15"
-                          max="480"
-                          value={g.minutiPerAccesso}
+                          min="0.5"
+                          step="0.5"
+                          max="24"
+                          value={(g.minutiPerAccesso || 60) / 60}
                           onChange={e => {
                             const updated = [...giorniForm];
-                            updated[idx] = { ...updated[idx], minutiPerAccesso: parseInt(e.target.value) || 60 };
+                            updated[idx] = { ...updated[idx], minutiPerAccesso: Math.round((parseFloat(e.target.value) || 1) * 60) };
                             setGiorniForm(updated);
                           }}
                           style={{ width: '70px', padding: '4px 6px', borderRadius: '4px', border: '1px solid var(--brand-200)', fontSize: '0.85rem' }}
@@ -1422,8 +1423,8 @@ function WorkPlan() {
 
             {activeTab === 'assistenziale' && (
               <label>
-                Durata (minuti)
-                <input type="number" min="15" step="15" value={duration} onChange={(e) => setDuration(parseInt(e.target.value) || 60)} />
+                Durata (ore)
+                <input type="number" min="0.5" step="0.5" value={duration / 60} onChange={(e) => setDuration(Math.round((parseFloat(e.target.value) || 1) * 60))} />
               </label>
             )}
 
@@ -1587,7 +1588,7 @@ function WorkPlan() {
 
                       <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--gray-500)', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                         <span>📅 {formatDate(item.date)}{item.dataFine ? ` → ${formatDate(item.dataFine)}` : ''}{item.time && ` alle ${item.time}`}</span>
-                        {item.duration && <span>⏱️ {item.duration} min</span>}
+                        {item.duration && <span>⏱️ {formatOreMinuti(item.duration)}</span>}
                       </p>
                       {item.giorniSettimana && item.giorniSettimana.length > 0 && (
                         <div style={{ marginTop: '4px', display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
@@ -1597,7 +1598,7 @@ function WorkPlan() {
                               <span key={idx} style={{ fontSize: '0.7rem', padding: '1px 6px', backgroundColor: 'var(--brand-50)', color: 'var(--brand-700)', borderRadius: '10px', fontWeight: '600', border: '1px solid var(--brand-200)' }}>
                                 {label}
                                 {item.type === 'prestazionale' && g.accessiAlGiorno > 1 ? ` ×${g.accessiAlGiorno}` : ''}
-                                {item.type === 'assistenziale' ? ` ${g.minutiPerAccesso}min` : ''}
+                                {item.type === 'assistenziale' ? ` ${formatOreMinuti(g.minutiPerAccesso)}` : ''}
                               </span>
                             ) : null;
                           })}
