@@ -21,6 +21,7 @@ interface ContrattoPipe {
   email?: string;
   fatturaId?: string | null;
   fatturaNumero?: string | null;
+  fatturaPazienteNumero?: string | null;
 }
 
 const euro = (n?: number) => `€ ${(Number(n) || 0).toFixed(2)}`;
@@ -113,7 +114,12 @@ export default function ContrattiIntermediazionePanel() {
                       : { t: '⏳ In attesa', bg: '#fef3c7', cl: '#92400e' };
               return (
                 <tr key={c._id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '8px', fontWeight: 600 }}>{paz}</td>
+                  <td style={{ padding: '8px', fontWeight: 600 }}>
+                    {paz}
+                    {c.fatturaPazienteNumero && !c.fatturaId && (
+                      <div style={{ fontSize: '0.72rem', color: '#7e22ce', fontWeight: 600 }}>🧾 già fatturato al paziente: {c.fatturaPazienteNumero}</div>
+                    )}
+                  </td>
                   <td style={{ padding: '8px' }}>{c.profilo || '—'}</td>
                   <td style={{ padding: '8px' }}>{dataIt(c.data)}</td>
                   <td style={{ padding: '8px' }}>
@@ -165,13 +171,17 @@ export default function ContrattiIntermediazionePanel() {
             {accettati.length > 0 && tabella(accettati, '✓ Accettati — in attesa di fatturazione', '#166534', '#dcfce7', '#bbf7d0', c => (
               <>
                 {btn(<><Euro size={13} /> Pagato</>, () => segnaPagato(c), '#dbeafe', '#1d4ed8', 'Il cliente ha pagato il corrispettivo')}
-                {btn('→ Fattura', () => emettiFattura(c), '#f3e8ff', '#7e22ce', 'Emetti la fattura del corrispettivo')}
+                {c.fatturaPazienteNumero
+                  ? <span style={{ fontSize: '0.74rem', color: '#7e22ce', fontWeight: 700, alignSelf: 'center' }}>già fatturato ({c.fatturaPazienteNumero})</span>
+                  : btn('→ Fattura', () => emettiFattura(c), '#f3e8ff', '#7e22ce', 'Emetti la fattura del corrispettivo')}
                 {c.accettato && c.stato !== 'firmato' && btn('↩', () => accetta(c, false), '#fef3c7', '#92400e', 'Riporta in attesa di accettazione')}
               </>
             ))}
             {daFatturare.length > 0 && tabella(daFatturare, '💰 Pagati — devono passare a fatturazione', '#1d4ed8', '#dbeafe', '#bfdbfe', c => (
               <>
-                {btn('→ Emetti fattura', () => emettiFattura(c), '#7e22ce', '#fff', 'Il corrispettivo è pagato: emetti la fattura', true)}
+                {c.fatturaPazienteNumero
+                  ? <span style={{ fontSize: '0.74rem', color: '#7e22ce', fontWeight: 700, alignSelf: 'center' }}>già fatturato ({c.fatturaPazienteNumero})</span>
+                  : btn('→ Emetti fattura', () => emettiFattura(c), '#7e22ce', '#fff', 'Il corrispettivo è pagato: emetti la fattura', true)}
                 {btn('↩', () => segnaPagato(c, false), '#fef3c7', '#92400e', 'Annulla il segno di pagato')}
               </>
             ))}

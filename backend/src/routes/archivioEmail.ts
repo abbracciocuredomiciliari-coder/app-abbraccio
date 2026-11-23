@@ -103,7 +103,7 @@ router.get('/:id/allegato/:index', authenticateToken, authorizeRole(...RUOLI_GES
       // Contratto rigenerato dal record con la stessa email destinatario
       const contratti = await ContrattoPaziente.find({ email: log.to })
         .populate('patient', 'firstName lastName birthDate address contactPhone codiceFiscale email')
-        .sort({ data: -1 });
+        .sort({ _id: -1 });
       const contratto = contratti[0];
       if (!contratto) return res.status(404).json({ message: 'Contratto di origine non trovato' });
       const pazienteNorm = normalizzaPaziente(contratto.patient);

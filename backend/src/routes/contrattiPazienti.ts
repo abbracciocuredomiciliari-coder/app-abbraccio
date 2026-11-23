@@ -585,7 +585,10 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
     const { patient } = req.query;
     const query: any = {};
     if (patient) query.patient = patient;
-    const contratti = await ContrattoPaziente.find(query).sort({ data: -1 }).populate('patient', 'firstName lastName');
+    const contratti = await ContrattoPaziente.find(query)
+      .select('-htmlFirmato -gdprHtmlFirmato -firmaImg -allegatoData')
+      .sort({ _id: -1 }).limit(400)
+      .populate('patient', 'firstName lastName');
     return res.json(contratti);
   } catch (error: any) {
     return res.status(500).json({ message: 'Errore nel caricamento contratti', error: error.message });
@@ -600,8 +603,10 @@ router.get('/pipeline-intermediazione', authenticateToken, authorizeRole(...RUOL
     const contratti = await ContrattoPaziente.find({
       $or: [{ contesto: 'intermediazione' }, { richiestaId: { $ne: null } }],
     })
+      .select('-htmlFirmato -gdprHtmlFirmato -firmaImg -allegatoData')
       .populate('patient', 'firstName lastName email')
-      .sort({ data: -1 })
+      .sort({ _id: -1 })
+      .limit(400)
       .lean();
 
     const ids = contratti.map(c => c._id);
@@ -615,12 +620,37 @@ router.get('/pipeline-intermediazione', authenticateToken, authorizeRole(...RUOL
       .lean();
     const fattByRef = new Map(fatture.map(f => [String((f as any).riferimentoId), f]));
 
+    // Anche via preventivo: la fattura può nascere dal preventivo del contratto
+    // (documentoOrigineId = preventivoId), senza passare da riferimentoTipo 'badante'.
+    const prevIds = contratti.map(c => (c as any).preventivoId).filter(Boolean);
+    const fatturePrev = prevIds.length
+      ? await DocumentoFatturazione.find({ tipo: 'fattura', documentoOrigineId: { $in: prevIds } })
+          .select('documentoOrigineId numero').lean()
+      : [];
+    const fattByPreventivo = new Map(fatturePrev.map(f => [String((f as any).documentoOrigineId), f]));
+
+    // Fallback informativo: corrispettivi già fatturati allo stesso paziente sulla
+    // serie intermediazione FATT-CF, anche se nati fuori dal flusso del contratto.
+    const pazientiIds = [...new Set(contratti.map(c => String((c as any).patient?._id || (c as any).patient)).filter(Boolean))];
+    const fattureCF = pazientiIds.length
+      ? await DocumentoFatturazione.find({ tipo: 'fattura', numero: /^FATT-CF-/, patient: { $in: pazientiIds } })
+          .select('patient numero').sort({ _id: -1 }).lean()
+      : [];
+    const fattByPaziente = new Map(fattureCF.map(f => [String((f as any).patient), f]));
+
     const out = contratti.map(c => {
       const ric = richByContratto.get(String(c._id));
       const fattura = fattByRef.get(String(c._id))
         || (ric ? fattByRef.get(String(ric._id)) : undefined)
-        || (ric?.fatturaId ? { _id: ric.fatturaId, numero: undefined } : undefined);
-      return { ...c, fatturaId: fattura?._id || null, fatturaNumero: (fattura as any)?.numero || null };
+        || (ric?.fatturaId ? { _id: ric.fatturaId, numero: undefined } : undefined)
+        || ((c as any).preventivoId ? fattByPreventivo.get(String((c as any).preventivoId)) : undefined);
+      const fattPaziente = fattura ? undefined : fattByPaziente.get(String((c as any).patient?._id || (c as any).patient));
+      return {
+        ...c,
+        fatturaId: fattura?._id || null,
+        fatturaNumero: (fattura as any)?.numero || null,
+        fatturaPazienteNumero: (fattPaziente as any)?.numero || null,
+      };
     });
     return res.json(out);
   } catch (error: any) {
@@ -1095,6 +1125,14 @@ router.post('/:id/fattura', authenticateToken, authorizeRole(...RUOLI_GESTIONE),
     if (richiesta?.fatturaId) return res.status(400).json({ message: 'Fattura già generata' });
     const fatturaEsistente = await DocumentoFatturazione.findOne({ riferimentoTipo: 'badante', riferimentoId: contratto._id });
     if (fatturaEsistente) return res.status(400).json({ message: 'Fattura già generata', fattura: fatturaEsistente });
+    if (contratto.preventivoId) {
+      const daPreventivo = await DocumentoFatturazione.findOne({ tipo: 'fattura', documentoOrigineId: contratto.preventivoId });
+      if (daPreventivo) return res.status(400).json({ message: `Corrispettivo già fatturato con ${daPreventivo.numero} (dal preventivo)`, fattura: daPreventivo });
+    }
+    // Nessun secondo corrispettivo per lo stesso paziente sulla serie FATT-CF:
+    // se ne esiste già una (es. nata dal preventivo senza passare dal contratto) va bloccata.
+    const altraCf = await DocumentoFatturazione.findOne({ tipo: 'fattura', numero: /^FATT-CF-/, patient: contratto.patient, stato: { $ne: 'annullato' } });
+    if (altraCf) return res.status(400).json({ message: `Per questo paziente esiste già la fattura di intermediazione ${altraCf.numero}: nessun duplicato`, fattura: altraCf });
 
     const imponibile = Math.round(Number(contratto.importo || 0) * 100) / 100;
     if (!(imponibile > 0)) return res.status(400).json({ message: 'Importo contratto non valido' });
