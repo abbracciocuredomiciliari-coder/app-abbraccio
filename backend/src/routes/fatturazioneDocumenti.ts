@@ -16,11 +16,8 @@ const RUOLI_GESTIONE = ['admin', 'coordinator', 'direttore'];
 // ─── Numerazione progressiva per tipo + anno ───────────────────────────────────
 // Le fatture dell'area Intermediazioni usano una serie dedicata (FATT-CF),
 // con progressivo autonomo rispetto alla fatturazione generale.
-export async function generaNumero(tipo: 'preventivo' | 'fattura', consulenza = false): Promise<string> {
+async function generaNumeroPrefisso(prefisso: string): Promise<string> {
   const anno = new Date().getFullYear();
-  const prefisso = consulenza
-    ? (tipo === 'preventivo' ? 'PREV-CF' : 'FATT-CF')
-    : (tipo === 'preventivo' ? 'PREV' : 'FATT');
   const base = `${prefisso}-${anno}-`;
   // Il progressivo riparte sempre dall'ULTIMO numero presente in archivio per la serie,
   // non dal conteggio: così rispetta rinumerazioni manuali (es. fatture cartacee)
@@ -39,6 +36,18 @@ export async function generaNumero(tipo: 'preventivo' | 'fattura', consulenza = 
     numero = `${base}${String(progressivo).padStart(5, '0')}`;
   }
   return numero;
+}
+
+export async function generaNumero(tipo: 'preventivo' | 'fattura', consulenza = false): Promise<string> {
+  const prefisso = consulenza
+    ? (tipo === 'preventivo' ? 'PREV-CF' : 'FATT-CF')
+    : (tipo === 'preventivo' ? 'PREV' : 'FATT');
+  return generaNumeroPrefisso(prefisso);
+}
+
+// Serie dedicata per le note di credito (NC / NC-CF per l'area consulenza)
+export async function generaNumeroNC(consulenza = false): Promise<string> {
+  return generaNumeroPrefisso(consulenza ? 'NC-CF' : 'NC');
 }
 
 // Un documento appartiene all'area Intermediazioni se nasce dal flusso
@@ -451,11 +460,12 @@ router.get('/:id/pdf', authenticateToken, async (req: Request, res: Response) =>
   try {
     const doc = await DocumentoFatturazione.findById(req.params.id)
       .populate('patient', 'firstName lastName codiceFiscale address email')
+      .populate('notaCreditoDiId', 'numero')
       .lean();
     if (!doc) return res.status(404).json({ message: 'Documento non trovato' });
 
     const buffer = await generaDocumentoPDF(doc);
-    const filename = `${doc.tipo === 'fattura' ? 'FATTURA' : 'PREVENTIVO'}-${doc.numero}.pdf`;
+    const filename = `${doc.tipoDocumentoFiscale === 'nota_credito' ? 'NOTA-CREDITO' : doc.tipo === 'fattura' ? 'FATTURA' : 'PREVENTIVO'}-${doc.numero}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     return res.send(buffer);
@@ -470,6 +480,7 @@ router.get('/:id/firmato', authenticateToken, async (req: Request, res: Response
   try {
     const doc = await DocumentoFatturazione.findById(req.params.id)
       .populate('patient', 'firstName lastName codiceFiscale address email')
+      .populate('notaCreditoDiId', 'numero')
       .lean();
     if (!doc) return res.status(404).json({ message: 'Documento non trovato' });
     if (!doc.firma?.firmato && doc.stato !== 'firmato') {
@@ -482,7 +493,7 @@ router.get('/:id/firmato', authenticateToken, async (req: Request, res: Response
       ? doc
       : { ...doc, firma: { ...(doc.firma || {}), firmato: true, firmatoIl: doc.firma?.firmatoIl || (doc as any).updatedAt } };
     const buffer = await generaDocumentoPDF(docFirmato);
-    const filename = `${doc.tipo === 'fattura' ? 'FATTURA' : 'PREVENTIVO'}-${doc.numero}-firmato.pdf`;
+    const filename = `${doc.tipoDocumentoFiscale === 'nota_credito' ? 'NOTA-CREDITO' : doc.tipo === 'fattura' ? 'FATTURA' : 'PREVENTIVO'}-${doc.numero}-firmato.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     return res.send(buffer);
@@ -499,7 +510,8 @@ router.post('/:id/invia-email', authenticateToken, authorizeRole(...RUOLI_GESTIO
     if (!email) return res.status(400).json({ message: 'Email obbligatoria' });
 
     const docMongoose = await DocumentoFatturazione.findById(req.params.id)
-      .populate('patient', 'firstName lastName codiceFiscale address email');
+      .populate('patient', 'firstName lastName codiceFiscale address email')
+      .populate('notaCreditoDiId', 'numero');
     if (!docMongoose) return res.status(404).json({ message: 'Documento non trovato' });
 
     // Se il documento è già firmato NON si tocca la firma: si rispedisce la copia firmata.
@@ -520,8 +532,9 @@ router.post('/:id/invia-email', authenticateToken, authorizeRole(...RUOLI_GESTIO
     const doc: any = docMongoose.toJSON();
     doc.firma = firmaDaSalvare;
     const buffer = await generaDocumentoPDF(doc);
-    const filename = `${doc.tipo === 'fattura' ? 'FATTURA' : 'PREVENTIVO'}-${doc.numero}${doc.firma?.firmato ? '-firmato' : ''}.pdf`;
-    const label = doc.tipo === 'fattura' ? 'Fattura' : 'Preventivo';
+    const isNC = doc.tipoDocumentoFiscale === 'nota_credito';
+    const filename = `${isNC ? 'NOTA-CREDITO' : doc.tipo === 'fattura' ? 'FATTURA' : 'PREVENTIVO'}-${doc.numero}${doc.firma?.firmato ? '-firmato' : ''}.pdf`;
+    const label = isNC ? 'Nota di credito' : doc.tipo === 'fattura' ? 'Fattura' : 'Preventivo';
     const nomeDestinatario = doc.firma?.nome || 'Cliente';
     const frontendUrl = process.env.FRONTEND_URL || 'https://app.abbracciocuredomiciliari.it';
     const aziendaPec = process.env.AZIENDA_PEC || 'abbracciocuredomiciliari@facilepec.com';
@@ -529,7 +542,7 @@ router.post('/:id/invia-email', authenticateToken, authorizeRole(...RUOLI_GESTIO
       <h2 style="color:#1e4d8c;margin-top:0;">${label} ${doc.numero}</h2>
       <p>Gentile <strong>${nomeDestinatario}</strong>,</p>
       <p>in allegato trovi la copia del <strong>${label.toLowerCase()}</strong> emesso il ${new Date(doc.data).toLocaleDateString('it-IT')}.</p>
-      ${giaFirmato ? `<p style="margin:16px 0;padding:16px;background:#f0fdf4;border-left:4px solid #16a34a;border-radius:6px;">Il documento risulta già <strong>firmato digitalmente</strong>: in allegato trovi la copia firmata.</p>` : `<p style="margin:16px 0;padding:16px;background:#eff6ff;border-left:4px solid #1e4d8c;border-radius:6px;">
+      ${isNC ? '' : giaFirmato ? `<p style="margin:16px 0;padding:16px;background:#f0fdf4;border-left:4px solid #16a34a;border-radius:6px;">Il documento risulta già <strong>firmato digitalmente</strong>: in allegato trovi la copia firmata.</p>` : `<p style="margin:16px 0;padding:16px;background:#eff6ff;border-left:4px solid #1e4d8c;border-radius:6px;">
         Per firmare il documento <strong>online con dito o penna</strong> clicca qui:<br/>
         <a href="${frontendUrl}/firma-documento?token=${token}" style="display:inline-block;margin-top:8px;background:#1e4d8c;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold;">Firma ${label}</a>
       </p>`}
@@ -565,7 +578,8 @@ router.post('/:id/rinvia-email', authenticateToken, authorizeRole(...RUOLI_GESTI
   try {
     const { email } = req.body;
     const docMongoose = await DocumentoFatturazione.findById(req.params.id)
-      .populate('patient', 'firstName lastName codiceFiscale address email');
+      .populate('patient', 'firstName lastName codiceFiscale address email')
+      .populate('notaCreditoDiId', 'numero');
     if (!docMongoose) return res.status(404).json({ message: 'Documento non trovato' });
 
     const toEmail = email || docMongoose.firma?.email;
@@ -573,8 +587,8 @@ router.post('/:id/rinvia-email', authenticateToken, authorizeRole(...RUOLI_GESTI
 
     const doc: any = docMongoose.toJSON();
     const buffer = await generaDocumentoPDF(doc);
-    const label = doc.tipo === 'fattura' ? 'Fattura' : 'Preventivo';
-    const filename = `${label.toUpperCase()}-${doc.numero}${doc.firma?.firmato ? '-firmato' : ''}.pdf`;
+    const label = doc.tipoDocumentoFiscale === 'nota_credito' ? 'Nota di credito' : doc.tipo === 'fattura' ? 'Fattura' : 'Preventivo';
+    const filename = `${label.toUpperCase().replace(/ /g, '-')}-${doc.numero}${doc.firma?.firmato ? '-firmato' : ''}.pdf`;
     const nomeDestinatario = doc.firma?.nome || 'Cliente';
 
     const html = `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:8px;">
@@ -669,6 +683,121 @@ router.put('/:id', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog
     return res.json(docPopolato);
   } catch (error: any) {
     return res.status(500).json({ message: 'Errore nella modifica del documento', error: error.message });
+  }
+});
+
+// POST /api/fatturazione-documenti/:id/storna — emette la nota di credito che storna la fattura
+router.post('/:id/storna', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('fatturazione_documenti', 'CREATE'), async (req: AuthRequest, res: Response) => {
+  try {
+    const fattura = await DocumentoFatturazione.findById(req.params.id)
+      .populate('patient', 'firstName lastName codiceFiscale address email tipoGestione categoriaPrivata');
+    if (!fattura) return res.status(404).json({ message: 'Documento non trovato' });
+    if (fattura.tipo !== 'fattura') return res.status(400).json({ message: 'Lo storno vale solo per le fatture' });
+    if (fattura.tipoDocumentoFiscale === 'nota_credito') return res.status(400).json({ message: 'Una nota di credito non si può stornare' });
+    if (fattura.stato === 'annullato') return res.status(400).json({ message: 'La fattura è già annullata' });
+    const ncEsistente = await DocumentoFatturazione.findOne({ notaCreditoDiId: fattura._id, stato: { $ne: 'annullato' } }).select('numero').lean();
+    if (ncEsistente) return res.status(409).json({ message: `La fattura è già stornata con la nota di credito ${ncEsistente.numero}` });
+
+    const { motivo, invia } = req.body || {};
+    const user = req.user as { name?: string; email?: string } | undefined;
+    const consulenza = isDocConsulenza(fattura);
+    const numero = await generaNumeroNC(consulenza);
+    const nc = await DocumentoFatturazione.create({
+      numero,
+      tipo: 'fattura',
+      tipoDocumentoFiscale: 'nota_credito',
+      notaCreditoDiId: fattura._id,
+      patient: (fattura.patient as any)?._id || fattura.patient,
+      riferimentoTipo: fattura.riferimentoTipo,
+      riferimentoId: fattura.riferimentoId,
+      prestazioni: fattura.prestazioni,
+      imponibile: fattura.imponibile,
+      totaleIva: fattura.totaleIva,
+      importoBollo: fattura.importoBollo || 0,
+      totale: fattura.totale,
+      data: new Date(),
+      dataPrestazione: fattura.dataPrestazione,
+      stato: 'emesso',
+      note: `Storno della fattura ${fattura.numero}${motivo ? ` — ${String(motivo).trim()}` : ''}`,
+      creatoDa: user?.name || user?.email || 'Sistema',
+    });
+
+    // Invio opzionale della NC al cliente (email del paziente o quella già usata per la fattura)
+    let emailInviata = false;
+    if (invia) {
+      const destinatario = fattura.firma?.email || (fattura.patient as any)?.email;
+      if (destinatario) {
+        try {
+          const ncPopolata = await DocumentoFatturazione.findById(nc._id)
+            .populate('patient', 'firstName lastName codiceFiscale address email')
+            .populate('notaCreditoDiId', 'numero');
+          const buffer = await generaDocumentoPDF(ncPopolata!.toJSON());
+          const nomeDest = `${(fattura.patient as any)?.firstName || ''} ${(fattura.patient as any)?.lastName || ''}`.trim() || 'Cliente';
+          emailInviata = await inviaEmail({
+            to: destinatario,
+            subject: `Nota di credito ${nc.numero} — Abbraccio Cure Domiciliari`,
+            html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:8px;">
+              <h2 style="color:#1e4d8c;margin-top:0;">Nota di credito ${nc.numero}</h2>
+              <p>Gentile <strong>${nomeDest}</strong>,</p>
+              <p>in allegato trovi la <strong>nota di credito</strong> che storna la fattura ${fattura.numero} del ${new Date(fattura.data).toLocaleDateString('it-IT')}${motivo ? ` (${String(motivo).trim()})` : ''}.</p>
+              <p>Per qualsiasi informazione puoi contattarci.</p>
+              <p style="margin-top:24px;font-size:12px;color:#888;">Abbraccio Cure Domiciliari S.R.L.S.</p>
+            </div>`,
+            attachments: [{ filename: `NOTA-CREDITO-${nc.numero}.pdf`, content: buffer, contentType: 'application/pdf' }],
+            log: { tipo: 'nota_credito', area: consulenza ? 'intermediazione' : 'privato', riferimento: nc.numero, inviataDaNome: user?.name },
+          });
+          if (emailInviata) {
+            nc.firma = { ...(nc.firma || {}), email: destinatario, inviatoIl: new Date() } as any;
+            await nc.save();
+          }
+        } catch (emailErr) {
+          console.warn('⚠️ NC creata ma email non inviata:', emailErr);
+        }
+      }
+    }
+
+    const ncPopolata = await DocumentoFatturazione.findById(nc._id)
+      .populate('patient', 'firstName lastName codiceFiscale address email')
+      .populate('notaCreditoDiId', 'numero');
+    return res.status(201).json({ documento: ncPopolata, emailInviata });
+  } catch (error: any) {
+    console.error('[Fatturazione storna] Errore:', error);
+    return res.status(500).json({ message: 'Errore nello storno della fattura', error: error.message });
+  }
+});
+
+// POST /api/fatturazione-documenti/:id/duplica — copia il documento in un nuovo doc emesso
+// (es. riemissione corretta dopo lo storno: anagrafica/voci si modificano prima dell'invio)
+router.post('/:id/duplica', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('fatturazione_documenti', 'CREATE'), async (req: AuthRequest, res: Response) => {
+  try {
+    const orig = await DocumentoFatturazione.findById(req.params.id)
+      .populate('patient', 'firstName lastName codiceFiscale address email tipoGestione categoriaPrivata');
+    if (!orig) return res.status(404).json({ message: 'Documento non trovato' });
+    const user = req.user as { name?: string; email?: string } | undefined;
+    const consulenza = isDocConsulenza(orig);
+    const numero = await generaNumero(orig.tipo, consulenza);
+    const copia = await DocumentoFatturazione.create({
+      numero,
+      tipo: orig.tipo,
+      patient: (orig.patient as any)?._id || orig.patient,
+      riferimentoTipo: orig.riferimentoTipo,
+      riferimentoId: orig.riferimentoId,
+      prestazioni: orig.prestazioni,
+      imponibile: orig.imponibile,
+      totaleIva: orig.totaleIva,
+      importoBollo: orig.importoBollo || 0,
+      totale: orig.totale,
+      data: new Date(),
+      dataPrestazione: orig.dataPrestazione,
+      stato: 'emesso',
+      note: orig.note ? `${orig.note} (riemissione di ${orig.numero})` : `Riemissione di ${orig.numero}`,
+      creatoDa: user?.name || user?.email || 'Sistema',
+    });
+    const popolato = await DocumentoFatturazione.findById(copia._id).populate('patient', 'firstName lastName codiceFiscale address email');
+    return res.status(201).json(popolato);
+  } catch (error: any) {
+    console.error('[Fatturazione duplica] Errore:', error);
+    return res.status(500).json({ message: 'Errore nella duplicazione del documento', error: error.message });
   }
 });
 

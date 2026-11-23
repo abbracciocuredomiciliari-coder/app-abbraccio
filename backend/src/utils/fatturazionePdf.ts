@@ -67,11 +67,17 @@ export function generaDocumentoPDF(doc: any): Promise<Buffer> {
       }
 
       // ─── Tipo documento (destra)
-      const tipoLabel = doc.tipo === 'fattura' ? 'FATTURA' : 'PREVENTIVO';
-      pdf.font('Helvetica-Bold').fontSize(26).fillColor('#1e4d8c').text(tipoLabel, 340, 50, { width: 210, align: 'right' });
+      const isNC = doc.tipoDocumentoFiscale === 'nota_credito';
+      const tipoLabel = isNC ? 'NOTA DI CREDITO' : doc.tipo === 'fattura' ? 'FATTURA' : 'PREVENTIVO';
+      pdf.font('Helvetica-Bold').fontSize(isNC ? 19 : 26).fillColor(isNC ? '#b91c1c' : '#1e4d8c').text(tipoLabel, 340, 50, { width: 210, align: 'right' });
       pdf.font('Helvetica').fontSize(10).fillColor('#333333');
       pdf.text(`n. ${doc.numero || '-'}`, 340, 82, { width: 210, align: 'right' });
       pdf.text(`Data: ${formatData(doc.data)}`, 340, 97, { width: 210, align: 'right' });
+      const ncDiNumero = (doc as any).notaCreditoDiId?.numero;
+      if (isNC && ncDiNumero) {
+        pdf.font('Helvetica-Oblique').fontSize(9).fillColor('#b91c1c')
+          .text(`Storna la fattura n. ${ncDiNumero}`, 340, 127, { width: 210, align: 'right' });
+      }
       if (doc.dataPrestazione) {
         pdf.text(`Data prestazione: ${formatData(doc.dataPrestazione)}`, 340, 112, { width: 210, align: 'right' });
       }
@@ -312,7 +318,9 @@ export function generaDocumentoPDF(doc: any): Promise<Buffer> {
         signatureY = 50;
       }
 
-      if (doc.firma?.firmato) {
+      if (isNC) {
+        // La nota di credito non richiede firma del cliente
+      } else if (doc.firma?.firmato) {
         pdf.rect(50, signatureY, 500, 120).fillAndStroke('#f0fdf4', '#16a34a');
         pdf.font('Helvetica-Bold').fontSize(11).fillColor('#166534').text('DOCUMENTO FIRMATO DIGITALMENTE', 60, signatureY + 10);
         pdf.font('Helvetica').fontSize(9).fillColor('#000000');

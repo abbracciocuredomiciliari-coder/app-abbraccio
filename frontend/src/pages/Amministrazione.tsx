@@ -33,7 +33,7 @@ interface Riga {
   aggiornatoIl?: string;
 }
 
-interface Conteggi { daIncassare: number; incassato: number; fatturato: number; ivaFatture: number; daPagare: number; fattureScadute: number; fattureRicevute: number }
+interface Conteggi { daIncassare: number; incassato: number; fatturato: number; ivaFatture: number; bolloFatture: number; daPagare: number; fattureScadute: number; fattureRicevute: number }
 
 type Sezione = 'panoramica' | 'documenti' | 'incassi' | 'fornitori' | 'scadenze' | 'lavorazioni' | 'commercialista' | 'archivio';
 
@@ -606,6 +606,11 @@ export default function Amministrazione() {
                 <div className="ab-kpi-label">IVA su fatture</div>
                 <div className="ab-kpi-value">{conteggi ? euro(conteggi.ivaFatture) : '—'}</div>
                 <div className="ab-kpi-foot">IVA addebitata sulle fatture emesse (escl. annullate e note di credito)</div>
+              </button>
+              <button type="button" className="ab-kpi" onClick={() => setSezione('documenti')}>
+                <div className="ab-kpi-label">Bollo da versare</div>
+                <div className="ab-kpi-value">{conteggi ? euro(conteggi.bolloFatture) : '—'}</div>
+                <div className="ab-kpi-foot">imposta di bollo €2 addebitata su fatture e note di credito</div>
               </button>
               <button type="button" className="ab-kpi ab-kpi--warn" onClick={() => setSezione('incassi')}>
                 <div className="ab-kpi-label">Da incassare</div>

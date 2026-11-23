@@ -163,20 +163,33 @@ router.get('/conteggi', authenticateToken, authorizeRole(...RUOLI_AMM), async (_
     const adesso = new Date();
     const [fatture, ricevute] = await Promise.all([
       DocumentoFatturazione.find({ tipo: 'fattura', stato: { $nin: ['annullato'] } })
-        .select('totale totaleIva importoBollo tipoDocumentoFiscale pagamento.scadenza pagamento.stato pagamento.incassi').lean(),
+        .select('totale totaleIva importoBollo tipoDocumentoFiscale notaCreditoDiId pagamento.scadenza pagamento.stato pagamento.incassi').lean(),
       FatturaRicevuta.find().select('totale scadenzaPagamento pagamento').lean(),
     ]);
-    let daIncassare = 0, scadute = 0, incassatoTot = 0, fatturatoTot = 0, ivaTot = 0;
+    let daIncassare = 0, scadute = 0, incassatoTot = 0, fatturatoTot = 0, ivaTot = 0, bolloTot = 0;
+    // Residuo delle note di credito per fattura stornata: il da-incassare della fattura
+    // originale si riduce di quanto la NC copre (storno = niente più da riscuotere)
+    const residuoNcPerOrigine = new Map<string, number>();
     fatture.forEach((f: any) => {
+      if (f.tipoDocumentoFiscale !== 'nota_credito') return;
+      const residuoNc = Math.max(0, (f.totale || 0) - (f.pagamento?.incassi || []).reduce((s: number, i: any) => s + (i.importo || 0), 0));
+      const orig = f.notaCreditoDiId ? String(f.notaCreditoDiId) : '';
+      if (orig) residuoNcPerOrigine.set(orig, (residuoNcPerOrigine.get(orig) || 0) + residuoNc);
+    });
+    fatture.forEach((f: any) => {
+      const isNC = f.tipoDocumentoFiscale === 'nota_credito';
       const incassato = (f.pagamento?.incassi || []).reduce((s: number, i: any) => s + (i.importo || 0), 0);
-      const residuo = Math.max(0, (f.totale || 0) - incassato);
-      daIncassare += residuo;
-      incassatoTot += incassato;
+      if (!isNC) {
+        const residuo = Math.max(0, (f.totale || 0) - incassato - (residuoNcPerOrigine.get(String(f._id)) || 0));
+        daIncassare += residuo;
+        incassatoTot += incassato;
+        if (residuo > 0 && f.pagamento?.scadenza && new Date(f.pagamento.scadenza) < adesso) scadute++;
+      }
       // Le note di credito sono tipo 'fattura' ma diminuiscono il fatturato e l'IVA
-      const segno = f.tipoDocumentoFiscale === 'nota_credito' ? -1 : 1;
+      const segno = isNC ? -1 : 1;
       fatturatoTot += segno * (f.totale || 0);
       ivaTot += segno * (f.totaleIva || 0);
-      if (residuo > 0 && f.pagamento?.scadenza && new Date(f.pagamento.scadenza) < adesso) scadute++;
+      bolloTot += f.importoBollo || 0;
     });
     let daPagare = 0;
     ricevute.forEach((f: any) => {
@@ -188,6 +201,7 @@ router.get('/conteggi', authenticateToken, authorizeRole(...RUOLI_AMM), async (_
       incassato: Math.round(incassatoTot * 100) / 100,
       fatturato: Math.round(fatturatoTot * 100) / 100,
       ivaFatture: Math.round(ivaTot * 100) / 100,
+      bolloFatture: Math.round(bolloTot * 100) / 100,
       daPagare: Math.round(daPagare * 100) / 100,
       fattureScadute: scadute,
       fattureRicevute: ricevute.length,

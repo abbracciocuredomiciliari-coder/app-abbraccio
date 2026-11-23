@@ -76,6 +76,8 @@ interface DocumentoFatturazione {
   documentoOrigineId?: string;
   riferimentoTipo?: string;
   riferimentoId?: string;
+  tipoDocumentoFiscale?: 'standard' | 'nota_credito' | 'acconto';
+  notaCreditoDiId?: string | { _id: string; numero: string };
   accettazione?: { accettato: boolean; il?: string; da?: 'firma' | 'ufficio'; utente?: string };
   firma?: {
     firmato: boolean;
@@ -469,7 +471,13 @@ const [preventivoIva, setPreventivoIva] = useState(0);
     d.tipo === 'preventivo' && (d.stato === 'firmato' || !!d.accettazione?.accettato);
   const prevInAttesa = useMemo(() => documentiFiscali.filter(d => d.tipo === 'preventivo' && !isPrevAccettato(d)), [documentiFiscali]);
   const prevPronti = useMemo(() => documentiFiscali.filter(d => d.tipo === 'preventivo' && isPrevAccettato(d)), [documentiFiscali]);
-  const fattureDocs = useMemo(() => documentiFiscali.filter(d => d.tipo === 'fattura'), [documentiFiscali]);
+  const fattureDocs = useMemo(() => documentiFiscali.filter(d => d.tipo === 'fattura' && d.tipoDocumentoFiscale !== 'nota_credito'), [documentiFiscali]);
+  const ncDocs = useMemo(() => documentiFiscali.filter(d => d.tipoDocumentoFiscale === 'nota_credito'), [documentiFiscali]);
+  // id delle fatture già stornate da una nota di credito attiva
+  const stornateIds = useMemo(() => new Set(ncDocs.filter(d => d.stato !== 'annullato').map(d => {
+    const ref = d.notaCreditoDiId;
+    return typeof ref === 'object' ? ref._id : ref;
+  }).filter(Boolean) as string[]), [ncDocs]);
   const puoGestireDoc = ['admin', 'coordinator', 'direttore'].includes(user?.role || '');
 
   const accettaPreventivo = async (doc: DocumentoFatturazione, accetta: boolean) => {
@@ -480,10 +488,40 @@ const [preventivoIva, setPreventivoIva] = useState(0);
       alert(err?.response?.data?.message || "Errore nell'aggiornamento dell'accettazione");
     }
   };
-  const documentoCollegato = (doc: DocumentoFatturazione) =>
-    doc.tipo === 'fattura'
+  const documentoCollegato = (doc: DocumentoFatturazione) => {
+    if (doc.tipoDocumentoFiscale === 'nota_credito') {
+      const ref = doc.notaCreditoDiId;
+      const refId = typeof ref === 'object' ? ref?._id : ref;
+      return refId ? documenti.find(d => d._id === refId) : undefined;
+    }
+    return doc.tipo === 'fattura'
       ? documenti.find(d => d._id === doc.documentoOrigineId)
       : documenti.find(d => d.documentoOrigineId === doc._id);
+  };
+
+  const stornaFattura = async (doc: DocumentoFatturazione) => {
+    const motivo = prompt(`Stornare la fattura ${doc.numero} con nota di credito?\n\nMotivo (opzionale):`) ?? '';
+    if (motivo === null) return;
+    try {
+      const invia = confirm('Nota di credito creata.\n\nVuoi inviarla subito via email al cliente?');
+      const res = await api.post(`/fatturazione-documenti/${doc._id}/storna`, { motivo, invia });
+      alert(`Nota di credito ${res.data?.documento?.numero || ''} emessa.${res.data?.emailInviata ? ' Email inviata al cliente.' : invia ? ' Email NON inviata (indirizzo mancante o SMTP non raggiungibile).' : ''}`);
+      await caricaDocumenti();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore nello storno della fattura');
+    }
+  };
+
+  const riemettiFattura = async (doc: DocumentoFatturazione) => {
+    if (!confirm(`Creare una nuova fattura copiando ${doc.numero}?\n\nPotrai correggere voci e dati prima dell'invio.`)) return;
+    try {
+      const res = await api.post(`/fatturazione-documenti/${doc._id}/duplica`);
+      await caricaDocumenti();
+      apriModificaVoci(res.data);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore nella riemissione della fattura');
+    }
+  };
 
   const formatData = (d: string) => new Date(d).toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' });
   const formatEuro = (n: number) => `€${n.toFixed(2)}`;
@@ -677,8 +715,11 @@ const [preventivoIva, setPreventivoIva] = useState(0);
   const rigaDocumento = (doc: DocumentoFatturazione) => {
     const collegato = documentoCollegato(doc);
     const accettato = isPrevAccettato(doc);
+    const isNC = doc.tipoDocumentoFiscale === 'nota_credito';
+    const stornata = !isNC && doc.tipo === 'fattura' && stornateIds.has(doc._id);
     const daAccett = doc.accettazione?.da || (doc.stato === 'firmato' ? 'firma' : undefined);
     const statoLabel = doc.stato === 'annullato' ? '❌ Annullato'
+      : stornata ? '↩ Stornata'
       : accettato ? `✓ Accettato${daAccett === 'firma' ? ' ✍️' : ' (ufficio)'}${doc.firma?.rifiutoRegistro ? ' (rifiuto)' : ''}`
       : doc.stato === 'firmato' ? `✍️ Firmato${doc.firma?.rifiutoRegistro ? ' (rifiuto)' : ''}`
       : doc.tipo === 'preventivo' ? '⏳ In attesa'
@@ -687,15 +728,20 @@ const [preventivoIva, setPreventivoIva] = useState(0);
       <tr key={doc._id} style={{ borderBottom: '1px solid #f1f5f9', opacity: doc.stato === 'annullato' ? 0.5 : 1 }}>
         <td style={{ padding: '8px', fontWeight: 600 }}>{doc.numero}</td>
         <td style={{ padding: '8px' }}>
-          <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '0.75rem', fontWeight: 700, background: doc.tipo === 'preventivo' ? '#fef3c7' : '#dcfce7', color: doc.tipo === 'preventivo' ? '#92400e' : '#166534' }}>
-            {doc.tipo === 'preventivo' ? '📄 Preventivo' : '🧾 Fattura'}
+          <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '0.75rem', fontWeight: 700, background: isNC ? '#fee2e2' : doc.tipo === 'preventivo' ? '#fef3c7' : '#dcfce7', color: isNC ? '#b91c1c' : doc.tipo === 'preventivo' ? '#92400e' : '#166534' }}>
+            {isNC ? '↩ Nota credito' : doc.tipo === 'preventivo' ? '📄 Preventivo' : '🧾 Fattura'}
           </span>
         </td>
-        <td style={{ padding: '8px' }}>{doc.patient?.firstName} {doc.patient?.lastName}</td>
-        <td style={{ padding: '8px', fontSize: '0.82rem', color: '#6b7280' }}>{collegato ? collegato.numero : '—'}</td>
+        <td style={{ padding: '8px' }}>
+          {doc.patient?.firstName} {doc.patient?.lastName}
+          {doc.tipo === 'fattura' && !doc.patient?.codiceFiscale && (
+            <span title="Dati cliente incompleti: manca il codice fiscale — correggili nella scheda paziente prima dell'invio" style={{ marginLeft: '6px', background: '#fef3c7', color: '#92400e', borderRadius: '10px', padding: '1px 7px', fontSize: '0.7rem', fontWeight: 700, cursor: 'help' }}>⚠ CF mancante</span>
+          )}
+        </td>
+        <td style={{ padding: '8px', fontSize: '0.82rem', color: '#6b7280' }}>{isNC ? `storna ${collegato?.numero || '—'}` : collegato ? collegato.numero : '—'}</td>
         <td style={{ padding: '8px' }}>{formatData(doc.data)}</td>
         <td style={{ padding: '8px' }}>{doc.dataPrestazione ? formatData(doc.dataPrestazione) : '-'}</td>
-        <td style={{ padding: '8px', textAlign: 'right', fontWeight: 700, color: '#166534' }}>{formatEuro(doc.totale)}</td>
+        <td style={{ padding: '8px', textAlign: 'right', fontWeight: 700, color: isNC ? '#b91c1c' : '#166534' }}>{isNC ? '−' : ''}{formatEuro(doc.totale)}</td>
         <td style={{ padding: '8px', textAlign: 'center' }}>{statoLabel}</td>
         <td style={{ padding: '8px' }}>
           <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
@@ -709,6 +755,12 @@ const [preventivoIva, setPreventivoIva] = useState(0);
               <button onClick={() => apriModificaVoci(doc)} title="Modifica voci" style={{ background: '#e0f2fe', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#0284c7' }}><Pencil size={14} /></button>
             )}
             <button onClick={() => apriModificaNumero(doc)} title="Modifica numero" style={{ background: '#fefce8', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', color: '#ca8a04' }}><Pencil size={14} /></button>
+            {doc.tipo === 'fattura' && !isNC && !stornata && (doc.stato === 'emesso' || doc.stato === 'firmato') && puoGestireDoc && (
+              <button onClick={() => stornaFattura(doc)} title="Storna la fattura con nota di credito" style={{ background: '#fee2e2', border: 'none', borderRadius: '6px', padding: '6px 10px', cursor: 'pointer', color: '#b91c1c', fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap' }}>↩ Storna</button>
+            )}
+            {stornata && puoGestireDoc && (
+              <button onClick={() => riemettiFattura(doc)} title="Crea una nuova fattura copiando questa — correggi i dati prima dell'invio" style={{ background: '#dbeafe', border: 'none', borderRadius: '6px', padding: '6px 10px', cursor: 'pointer', color: '#1d4ed8', fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap' }}>⧉ Riemetti</button>
+            )}
             {doc.tipo === 'preventivo' && !accettato && doc.stato === 'emesso' && puoGestireDoc && (
               <button onClick={() => accettaPreventivo(doc, true)} title="Segna come accettato dall'ufficio — diventa pronto per la fattura" style={{ background: '#dcfce7', border: 'none', borderRadius: '6px', padding: '6px 10px', cursor: 'pointer', color: '#166534', fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap' }}>✓ Accetta</button>
             )}
@@ -962,6 +1014,17 @@ const [preventivoIva, setPreventivoIva] = useState(0);
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         {intestazioneDocs}
                         <tbody>{fattureDocs.map(rigaDocumento)}</tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+                {ncDocs.length > 0 && (
+                  <>
+                    {subTestata('↩ Note di credito (storni)', ncDocs.length, '#b91c1c', '#fee2e2')}
+                    <div style={{ overflowX: 'auto', border: '1px solid #fecaca', borderTop: 'none', borderRadius: '0 0 8px 8px' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        {intestazioneDocs}
+                        <tbody>{ncDocs.map(rigaDocumento)}</tbody>
                       </table>
                     </div>
                   </>
