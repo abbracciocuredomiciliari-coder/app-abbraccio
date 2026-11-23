@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useModalita } from '../context/ModalitaContext';
 import RicercaSelect from '../components/RicercaSelect';
 import { apriRegistroAccessi } from '../utils/registroAccessi';
+import { condividiWhatsAppLinkOperatore } from '../utils/linkOperatore';
 import EsamiStrumentali from './EsamiStrumentali';
 import {
   Calendar,
@@ -32,6 +33,7 @@ import {
   Undo2,
   KeyRound,
   Mail,
+  Send,
   Ban,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
@@ -1712,6 +1714,18 @@ function WorkPlan() {
                   </button>
                   <button type="button" disabled={linkBusy} onClick={() => generaLink(true)} style={{ background: '#059669', color: '#fff', border: 'none', borderRadius: 8, padding: '9px 14px', fontSize: '0.82rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Mail size={15} /> {linkInfo.attivo ? 'Rigenera e invia' : 'Genera e invia'} via email
+                  </button>
+                  <button type="button" disabled={linkBusy} onClick={async () => {
+                    if (!linkModal) return;
+                    setLinkBusy(true);
+                    try {
+                      const numero = await condividiWhatsAppLinkOperatore(linkModal._id);
+                      if (!numero) setError("L'operatore non ha un numero di telefono registrato: copia il link e invialo a mano.");
+                    } catch (e: any) {
+                      setError(e?.response?.data?.message || 'Errore condivisione WhatsApp');
+                    } finally { setLinkBusy(false); }
+                  }} style={{ background: '#16a34a', color: '#fff', border: 'none', borderRadius: 8, padding: '9px 14px', fontSize: '0.82rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Send size={15} /> WhatsApp
                   </button>
                   {linkInfo.attivo && (
                     <button type="button" disabled={linkBusy} onClick={revocaLink} style={{ background: '#dc2626', color: '#fff', border: 'none', borderRadius: 8, padding: '9px 14px', fontSize: '0.82rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>

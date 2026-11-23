@@ -712,7 +712,7 @@ router.patch('/:id/compenso', authenticateToken, authorizeRole('admin', 'coordin
 router.get('/:id/link-accessi', authenticateToken, authorizeRole('admin', 'coordinator'), async (req: Request, res: Response) => {
   try {
     const wp = await WorkPlan.findById(req.params.id)
-      .populate('staff', 'firstName lastName email')
+      .populate('staff', 'firstName lastName email phone')
       .populate('patient', 'firstName lastName');
     if (!wp) return res.status(404).json({ message: 'Incarico non trovato' });
     const staff = wp.staff as any;
@@ -723,6 +723,7 @@ router.get('/:id/link-accessi', authenticateToken, authorizeRole('admin', 'coord
       creatoIl: wp.linkAccessiCreatoIl || null,
       operatore: staff ? `${staff.firstName} ${staff.lastName}` : null,
       operatoreEmail: staff?.email || null,
+      operatoreTelefono: staff?.phone || null,
       paziente: patient ? `${patient.firstName} ${patient.lastName}` : null,
     });
   } catch (error: any) {

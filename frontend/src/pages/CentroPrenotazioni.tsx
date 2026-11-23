@@ -2,10 +2,11 @@ import { FormEvent, useEffect, useState, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api/api';
 import { useAuth } from '../context/AuthContext';
-import { Syringe, HeartPulse, ClipboardList, Plus, X, ChevronLeft, ChevronRight, Calendar, Clock, User, CheckCircle, Trash2, ChevronDown, ChevronUp, UserCheck, Eye, TestTube2, Bandage, Activity, CalendarDays, Users, Copy, Search, Download, Mail, Pencil, FileText, Calculator } from 'lucide-react';
+import { Syringe, HeartPulse, ClipboardList, Plus, X, ChevronLeft, ChevronRight, Calendar, Clock, User, CheckCircle, Trash2, ChevronDown, ChevronUp, UserCheck, Eye, TestTube2, Bandage, Activity, CalendarDays, Users, Copy, Search, Download, Mail, Pencil, FileText, Calculator, Send } from 'lucide-react';
 import CalcolatorePreventivoListino, { RisultatoCalcolatore } from '../components/CalcolatorePreventivoListino';
 import RicercaSelect from '../components/RicercaSelect';
 import { apriRegistroAccessi } from '../utils/registroAccessi';
+import { condividiWhatsAppLinkOperatore, inviaEmailLinkOperatore } from '../utils/linkOperatore';
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getDaysInMonth(y: number, m: number) { return new Date(y, m + 1, 0).getDate(); }
 function getFirstDayOfMonth(y: number, m: number) { const d = new Date(y, m, 1).getDay(); return d === 0 ? 6 : d - 1; }
@@ -758,6 +759,25 @@ export default function CentroPrenotazioni() {
         setCopiedId(id);
         setTimeout(() => setCopiedId(null), 2000);
     };
+    // Condividi il link diretto operatore (senza login) via WhatsApp o email
+    const condividiLinkWhatsApp = async (id: string) => {
+        try {
+            const numero = await condividiWhatsAppLinkOperatore(id);
+            if (!numero) alert("L'operatore assegnato non ha un numero di telefono registrato. Aggiungilo in Personale oppure usa Copia link.");
+        }
+        catch (e: any) {
+            alert(e?.response?.data?.message || 'Errore generazione link operatore');
+        }
+    };
+    const condividiLinkEmail = async (id: string) => {
+        try {
+            const r = await inviaEmailLinkOperatore(id);
+            alert(r.inviata ? `Link inviato via email a ${r.email}` : "Link generato ma l'email non è stata inviata: l'operatore non ha un indirizzo email registrato.");
+        }
+        catch (e: any) {
+            alert(e?.response?.data?.message || 'Errore invio email link operatore');
+        }
+    };
     // Scarica il registro accessi / foglio firme del piano in dettaglio
     const scaricaRegistroPiano = async (stampa: boolean) => {
         if (!dettaglioPiano) return;
@@ -1317,6 +1337,10 @@ export default function CentroPrenotazioni() {
             <div className="tw-flex tw-gap-2.5 tw-mt-6 tw-justify-end tw-flex-wrap">
               <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border tw-border-slate-200 tw-bg-white tw-cursor-pointer tw-text-slate-700 tw-font-semibold hover:tw-bg-slate-50" onClick={() => setDettaglioPiano(null)}>Chiudi</button>
               <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border tw-border-sky-200 tw-bg-sky-50 tw-cursor-pointer tw-text-sky-700 tw-font-semibold hover:tw-bg-sky-100 tw-flex tw-items-center tw-gap-1.5" onClick={() => copiaLink(dettaglioPiano._id)}>{copiedId === dettaglioPiano._id ? <CheckCircle size={14}/> : <Copy size={14}/>} Copia link</button>
+              {puoGestire && <>
+                <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border-0 tw-bg-emerald-600 hover:tw-bg-emerald-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-flex tw-items-center tw-gap-1.5" onClick={() => condividiLinkWhatsApp(dettaglioPiano._id)} title="Apre WhatsApp verso l'operatore con il link di registrazione accessi (senza login)"><Send size={14}/> WhatsApp</button>
+                <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border-0 tw-bg-brand-700 hover:tw-bg-brand-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-flex tw-items-center tw-gap-1.5" onClick={() => condividiLinkEmail(dettaglioPiano._id)} title="Invia il link di registrazione accessi via email all'operatore"><Mail size={14}/> Email</button>
+              </>}
               {puoGestire && <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border-0 tw-bg-violet-600 hover:tw-bg-violet-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-flex tw-items-center tw-gap-1.5" onClick={rigeneraPreventivoDaDettaglio} disabled={rigenerandoDoc}><FileText size={14}/>{rigenerandoDoc ? '...' : 'Rigenera preventivo'}</button>}
               {puoGestire && <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border-0 tw-bg-brand-700 hover:tw-bg-brand-700 tw-text-white tw-cursor-pointer tw-font-semibold tw-flex tw-items-center tw-gap-1.5" onClick={() => { const w = dettaglioPiano; setDettaglioPiano(null); setCalcPiano(w); }}><Calculator size={14}/> Calcolatore listino</button>}
               {puoGestire && <button className="tw-py-2.5 tw-px-4 tw-rounded-lg tw-border-0 tw-bg-amber-500 hover:tw-bg-amber-600 tw-text-white tw-cursor-pointer tw-font-semibold tw-flex tw-items-center tw-gap-1.5" onClick={() => { const w = dettaglioPiano; setDettaglioPiano(null); apriModificaPiano(w); }}><Pencil size={14}/> Modifica piano</button>}
