@@ -226,9 +226,16 @@ export default function CompensoIncarichi() {
         <Euro size={28} color="#7c3aed" />
         Compenso per Incarichi
       </h2>
-      <p style={{ color: 'var(--gray-500)', marginBottom: '24px', fontSize: '0.95rem' }}>
-        Visualizza tariffe, compensi maturati e totale guadagnato per ogni incarico del personale.
+      <p style={{ color: 'var(--gray-500)', marginBottom: '12px', fontSize: '0.95rem' }}>
+        Quanto devi pagare a ogni operatore per i suoi incarichi.
       </p>
+      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 16px', marginBottom: '24px', fontSize: '0.82rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <div style={{ fontWeight: 700, color: '#374151', marginBottom: '2px' }}>📥 Da dove vengono i dati</div>
+        <div>• <strong>Incarichi e tariffe</strong> → da <em>Piano di Lavoro</em>, dove imposti tipo compenso (orario/fisso) e tariffa dell'incarico</div>
+        <div>• <strong>Ore e accessi</strong> → dagli accessi registrati con entrata/uscita e firma (<em>Storico accessi</em> del piano)</div>
+        <div>• <strong>Compenso maturato</strong> → tariffa × ore firmate (orario) o importo fisso; correggibile a mano qui sotto</div>
+        <div>• <strong>Costo al paziente</strong> → il "costo prestazione" impostato sull'incarico; serve per l'utile ufficio</div>
+      </div>
 
       {success && (
         <Alert type="success" onClose={() => setSuccess('')} style={{ marginBottom: '16px' }}>
@@ -289,7 +296,7 @@ export default function CompensoIncarichi() {
                 <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ fontWeight: '700', color: '#7c3aed', fontSize: '1.1rem' }}>€ {op.totale.toFixed(2)}</div>
-                    <div style={{ fontSize: '0.75rem', color: '#888' }}>totale</div>
+                    <div style={{ fontSize: '0.75rem', color: '#888' }}>maturato</div>
                   </div>
                   {op.daPagare > 0 && (
                     <div style={{ textAlign: 'right' }}>
@@ -448,21 +455,15 @@ export default function CompensoIncarichi() {
                     </div>
                   </div>
 
-                  {/* Pannello finanziario admin: costo prestazione + utile */}
+                  {/* Riga economica ufficio: costo paziente − compenso = utile */}
                   {r.costoPrestazione > 0 && (
-                    <div style={{ marginTop: '12px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px', padding: '12px', background: '#f0fdf4', borderRadius: '8px', border: '1px solid #bbf7d0' }}>
-                      <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '0.72rem', color: '#166534', fontWeight: '700', textTransform: 'uppercase', marginBottom: '2px' }}>💰 Costo al paziente</div>
-                        <div style={{ fontSize: '1.2rem', fontWeight: '800', color: '#166534' }}>€ {r.costoPrestazione.toFixed(2)}</div>
-                      </div>
-                      <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '0.72rem', color: '#7c3aed', fontWeight: '700', textTransform: 'uppercase', marginBottom: '2px' }}>👤 Compenso operatore</div>
-                        <div style={{ fontSize: '1.2rem', fontWeight: '800', color: '#7c3aed' }}>€ {importo.toFixed(2)}</div>
-                      </div>
-                      <div style={{ textAlign: 'center', background: r.utile >= 0 ? '#dcfce7' : '#fee2e2', borderRadius: '6px', padding: '6px' }}>
-                        <div style={{ fontSize: '0.72rem', color: r.utile >= 0 ? '#166534' : '#dc2626', fontWeight: '700', textTransform: 'uppercase', marginBottom: '2px' }}>📊 Utile</div>
-                        <div style={{ fontSize: '1.2rem', fontWeight: '800', color: r.utile >= 0 ? '#166534' : '#dc2626' }}>€ {r.utile.toFixed(2)}</div>
-                      </div>
+                    <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '8px 12px', background: '#f0fdf4', borderRadius: '8px', border: '1px solid #bbf7d0', fontSize: '0.85rem' }}>
+                      <span style={{ fontWeight: 700, color: '#166534' }}>💼 Ufficio:</span>
+                      <span>costo al paziente <strong>€ {r.costoPrestazione.toFixed(2)}</strong></span>
+                      <span style={{ color: '#9ca3af' }}>−</span>
+                      <span>compenso <strong>€ {importo.toFixed(2)}</strong></span>
+                      <span style={{ color: '#9ca3af' }}>=</span>
+                      <span style={{ fontWeight: 800, color: r.utile >= 0 ? '#166534' : '#dc2626' }}>utile € {r.utile.toFixed(2)}</span>
                     </div>
                   )}
 
@@ -473,28 +474,32 @@ export default function CompensoIncarichi() {
                     </div>
                   )}
 
-                  {/* Correzione manuale compenso (es. accesso senza firma) */}
-                  <div style={{ marginTop: '10px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '8px 12px', background: '#fffbeb', border: '1px dashed #f59e0b', borderRadius: '8px' }}>
-                    <span style={{ fontSize: '0.78rem', color: '#92400e', fontWeight: 600 }}>✏️ Correggi compenso:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder={importo.toFixed(2)}
-                      value={compensoEdit[r.workPlan._id] ?? ''}
-                      onChange={e => setCompensoEdit(prev => ({ ...prev, [r.workPlan._id]: e.target.value }))}
-                      style={{ width: '100px', padding: '6px 8px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '0.85rem' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => salvaCompensoManuale(r)}
-                      disabled={savingCompenso === r.workPlan._id || !(compensoEdit[r.workPlan._id] || '').trim()}
-                      style={{ background: '#d97706', color: '#fff', border: 'none', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: '600', fontSize: '0.78rem', opacity: (compensoEdit[r.workPlan._id] || '').trim() ? 1 : 0.5 }}
-                    >
-                      {savingCompenso === r.workPlan._id ? '⏳ …' : '💾 Salva compenso'}
-                    </button>
-                    <span style={{ fontSize: '0.72rem', color: '#a16207' }}>utile se l'accesso non è stato registrato con firma</span>
-                  </div>
+                  {/* Correzione manuale compenso (es. accesso senza firma) — espandibile */}
+                  <details style={{ marginTop: '10px', background: '#fffbeb', border: '1px dashed #f59e0b', borderRadius: '8px' }}>
+                    <summary style={{ padding: '8px 12px', cursor: 'pointer', fontSize: '0.78rem', color: '#92400e', fontWeight: 600, userSelect: 'none' }}>
+                      ✏️ Correggi compenso a mano <span style={{ fontWeight: 400 }}>(se l'accesso non è stato registrato con firma)</span>
+                    </summary>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '0 12px 10px' }}>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder={importo.toFixed(2)}
+                        value={compensoEdit[r.workPlan._id] ?? ''}
+                        onChange={e => setCompensoEdit(prev => ({ ...prev, [r.workPlan._id]: e.target.value }))}
+                        style={{ width: '100px', padding: '6px 8px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '0.85rem' }}
+                        aria-label="Compenso corretto"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => salvaCompensoManuale(r)}
+                        disabled={savingCompenso === r.workPlan._id || !(compensoEdit[r.workPlan._id] || '').trim()}
+                        style={{ background: '#d97706', color: '#fff', border: 'none', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: '600', fontSize: '0.78rem', opacity: (compensoEdit[r.workPlan._id] || '').trim() ? 1 : 0.5 }}
+                      >
+                        {savingCompenso === r.workPlan._id ? '⏳ …' : '💾 Salva compenso'}
+                      </button>
+                    </div>
+                  </details>
                 </div>
               );
             })
