@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { MessageCircle, X, Send, CheckCircle, PhoneOff } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
 import { numeroWhatsApp } from './WhatsAppDisponibilita';
 
 export interface DestinatarioWhatsApp {
@@ -24,12 +23,10 @@ interface Props {
  * contattato.
  */
 export default function WhatsAppDisponibilitaMultipla({ destinatari, contesto, onClose }: Props) {
-  const { user } = useAuth();
-  const mittente = user?.name ? `${user.name} di ` : '';
   const [testo, setTesto] = useState(
-    `Buongiorno {nome}, sono ${mittente}Abbraccio Cure Domiciliari. ` +
-    `Ti contatto per verificare la tua disponibilità lavorativa${contesto ? ` ${contesto}` : ' per una possibile collaborazione'}. ` +
-    `Puoi farmi sapere se sei disponibile? Grazie.`
+    `Buonasera {nome}, contattiamo da Abbraccio Cure Domiciliari. ` +
+    `Volevamo chiedere la sua disponibilità lavorativa per ${contesto || 'una possibile collaborazione'}. ` +
+    `Può farci sapere se è disponibile? Grazie.`
   );
   const [inviati, setInviati] = useState<Set<string>>(new Set());
 
