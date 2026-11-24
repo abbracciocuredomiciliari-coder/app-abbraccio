@@ -135,7 +135,7 @@ interface Obiettivo {
 // ─── Costanti ─────────────────────────────────────────────────────────────────
 
 const statoObiettivoBadge: Record<string, { bg: string; color: string; label: string }> = {
-  attivo:        { bg: 'rgba(28,113,100,0.1)',  color: 'var(--brand-700)', label: '🎯 Attivo' },
+  attivo:        { bg: 'rgba(23,103,128,0.1)',  color: 'var(--brand-700)', label: '🎯 Attivo' },
   raggiunto:     { bg: 'rgba(5,150,105,0.1)',  color: '#065f46', label: '✅ Raggiunto' },
   parziale:      { bg: 'rgba(245,158,11,0.1)', color: '#92400e', label: '⚠️ Parziale' },
   non_raggiunto: { bg: 'rgba(220,38,38,0.1)',  color: '#7f1d1d', label: '❌ Non raggiunto' },
@@ -1729,7 +1729,7 @@ export default function PortaleOperatore({ mode = 'dashboard' }: PortaleOperator
             )}
 
             {/* ── REGISTRAZIONE ACCESSO (apre pagina dedicata ottimizzata tablet) ── */}
-            <div className="tw-rounded-lg tw-p-4 tw-mb-4" style={{ background: accessoAperto ? 'rgba(5,150,105,0.06)' : 'rgba(28,113,100,0.04)', border: `1px solid ${accessoAperto ? 'rgba(5,150,105,0.3)' : 'rgba(28,113,100,0.2)'}` }}>
+            <div className="tw-rounded-lg tw-p-4 tw-mb-4" style={{ background: accessoAperto ? 'rgba(5,150,105,0.06)' : 'rgba(23,103,128,0.04)', border: `1px solid ${accessoAperto ? 'rgba(5,150,105,0.3)' : 'rgba(23,103,128,0.2)'}` }}>
               <h4 className="tw-m-0 tw-mb-2.5" style={{ color: accessoAperto ? '#065f46' : 'var(--brand-700)' }}>
                 {accessoAperto ? '🟢 Accesso in corso' : '🔵 Registra accesso'}
               </h4>
@@ -2474,7 +2474,7 @@ export default function PortaleOperatore({ mode = 'dashboard' }: PortaleOperator
             <FirmaCanvas label="Firma del paziente / firmatario" sublabel="Firmare con il dito sullo schermo" onFirmaCompleta={setFirmaPrestazione} onCancella={() => setFirmaPrestazione('')} altezza={160} />
             <div className="tw-flex tw-gap-2.5 tw-mt-4">
               <button type="button" onClick={() => setShowConsensoPrestazione(false)} className="tw-flex-1 tw-py-2.5 tw-rounded-lg tw-border tw-border-slate-300 tw-bg-slate-100 tw-cursor-pointer hover:tw-bg-slate-200">Annulla</button>
-              <button type="button" disabled={salvandoConsenso || !nomeFirmatarioPrestazione.trim() || !cognomeFirmatarioPrestazione.trim() || !firmaPrestazione || !accettaPrestazione || !accettaRischiPrestazione} onClick={salvaConsensoPrestazione} className={`tw-flex-[2] tw-py-2.5 tw-rounded-lg tw-border-0 tw-text-white tw-font-bold tw-cursor-pointer hover:tw-bg-brand-800 ${salvandoConsenso ? 'tw-opacity-70' : ''}`} style={{ background: '#15574d' }}>{salvandoConsenso ? 'Salvataggio...' : 'Firma e archivia consenso'}</button>
+              <button type="button" disabled={salvandoConsenso || !nomeFirmatarioPrestazione.trim() || !cognomeFirmatarioPrestazione.trim() || !firmaPrestazione || !accettaPrestazione || !accettaRischiPrestazione} onClick={salvaConsensoPrestazione} className={`tw-flex-[2] tw-py-2.5 tw-rounded-lg tw-border-0 tw-text-white tw-font-bold tw-cursor-pointer hover:tw-bg-brand-800 ${salvandoConsenso ? 'tw-opacity-70' : ''}`} style={{ background: '#12566c' }}>{salvandoConsenso ? 'Salvataggio...' : 'Firma e archivia consenso'}</button>
             </div>
           </div>
         </div>

@@ -44,21 +44,20 @@
 }
 
 :root {
-  /* ══ PALETTE CENTRALE ABBRACCIO — demo "verde iniziale" ══
-     Unico punto di verità dei colori (fonte: tokens.json del pacchetto
-     di ristrutturazione). Per cambiare l'identità in futuro basta
-     modificare queste variabili e il blocco theme in tailwind.config.js.
-     Petrolio = navigazione · verde = azioni · oro = accento. */
-  --brand-50:  #edf5f0;
-  --brand-100: #d8e8df;
-  --brand-200: #b9d5c6;
-  --brand-300: #8abda4;
-  --brand-500: #4a9480;
-  --brand-600: #2c7f6c;
-  --brand-700: #1c7164;   /* verde primario — bottoni, link, accento */
-  --brand-800: #15574d;
-  --nav-900:   #102f3b;   /* sidebar petrolio */
-  --nav-700:   #28505a;   /* voce menu selezionata */
+  /* ══ PALETTE CENTRALE ABBRACCIO — "blu petrolio" ══
+     Unico punto di verità dei colori. Per cambiare l'identità in futuro
+     basta modificare queste variabili e il blocco theme in
+     tailwind.config.js. Petrolio = navigazione + azioni · oro = accento. */
+  --brand-50:  #eef6f8;
+  --brand-100: #e8f4f7;
+  --brand-200: #c3e2e9;
+  --brand-300: #8ed2d9;
+  --brand-500: #3d899b;
+  --brand-600: #237687;
+  --brand-700: #176780;   /* blu petrolio primario — bottoni, link, accento */
+  --brand-800: #12566c;
+  --nav-900:   #082c3d;   /* sidebar petrolio profondo */
+  --nav-700:   #145064;   /* voce menu selezionata */
   --gold:      #b58b44;   /* accento oro */
   --gold-300:  #d0b176;
 
@@ -69,12 +68,12 @@
   --brand-gold: var(--gold);
   --brand-gold-light: var(--gold-300);
 
-  /* Primary — Verde sobrio */
+  /* Primary — Blu petrolio */
   --primary: var(--brand-700);
   --primary-light: var(--brand-500);
   --primary-dark: var(--brand-800);
-  --primary-bg: rgba(28, 113, 100, 0.08);
-  --primary-border: rgba(28, 113, 100, 0.22);
+  --primary-bg: rgba(23, 103, 128, 0.08);
+  --primary-border: rgba(23, 103, 128, 0.22);
 
   /* Secondary — Ardesia */
   --secondary: #315f83;
@@ -108,8 +107,8 @@
   --purple: #6d5a94;
   --purple-bg: rgba(109, 90, 148, 0.08);
 
-  /* Neutrals — scala petrolio/verde-grigio della demo */
-  --gray-50: #f5f7f6;
+  /* Neutrals — scala petrolio della demo "blu petrolio" */
+  --gray-50: #eef3f5;
   --gray-100: #eef2ef;
   --gray-200: #e5eceb;
   --gray-300: #d4e0de;
@@ -118,14 +117,14 @@
   --gray-600: #45606a;
   --gray-700: #33505a;
   --gray-800: #23424d;
-  --gray-900: #183842;   /* ink principale */
+  --gray-900: #193443;   /* ink principale */
 
-  /* Sidebar — petrolio */
-  --sidebar-bg: var(--nav-900);
+  /* Sidebar — petrolio sfumato (riferimento demo) */
+  --sidebar-bg: linear-gradient(170deg, #092e40, #10485a 70%, #0e3547);
   --sidebar-width: 240px;
-  --sidebar-text: #c4d5d9;
-  --sidebar-hover: rgba(255,255,255,0.05);
-  --sidebar-active-bg: var(--nav-700);
+  --sidebar-text: #ccdae7;
+  --sidebar-hover: rgba(255,255,255,0.07);
+  --sidebar-active-bg: rgba(255,255,255,0.10);
   --sidebar-active-text: #ffffff;
   --sidebar-active-border: transparent;
 
@@ -135,7 +134,7 @@
   --shadow-md: 0 3px 8px rgba(16,47,59,0.08);
   --shadow-lg: 0 8px 18px rgba(16,47,59,0.10);
   --shadow-xl: 0 16px 32px rgba(16,47,59,0.14);
-  --shadow-blue: 0 4px 14px rgba(28,113,100,0.22);
+  --shadow-blue: 0 4px 14px rgba(23,103,128,0.22);
 
   /* Typography — DM Sans testo / Manrope titoli (identità demo) */
   --font: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
@@ -185,8 +184,8 @@ body {
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: #f5f7f6;
-  color: #183842;
+  background: #eef3f5;
+  color: #193443;
   line-height: 1.55;
   overflow-x: clip;
 }
@@ -293,6 +292,7 @@ body {
   opacity: 1;
   color: var(--sidebar-active-text);
   font-weight: 700;
+  box-shadow: inset 3px 0 0 #7ed0d6;
 }
 
 .sidebar nav a svg { flex-shrink: 0; opacity: 0.9; }

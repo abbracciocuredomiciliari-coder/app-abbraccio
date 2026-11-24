@@ -253,7 +253,7 @@ export default function LandingPreventivo() {
   const input: React.CSSProperties = { width: '100%', minWidth: 0, maxWidth: '100%', padding: '11px 12px', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '0.95rem', boxSizing: 'border-box', fontFamily: 'inherit' };
   const label: React.CSSProperties = { display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#475569', marginBottom: '5px' };
   // Menu a tendina categoria: evidenziato e leggibile
-  const selectCat: React.CSSProperties = { ...input, padding: '14px 16px', fontSize: '1.05rem', fontWeight: 800, color: 'var(--brand-800)', background: 'linear-gradient(180deg,var(--brand-100),var(--brand-50))', border: '2px solid var(--brand-500)', borderRadius: '12px', boxShadow: '0 3px 10px rgba(28,113,100,.18)', cursor: 'pointer' };
+  const selectCat: React.CSSProperties = { ...input, padding: '14px 16px', fontSize: '1.05rem', fontWeight: 800, color: 'var(--brand-800)', background: 'linear-gradient(180deg,var(--brand-100),var(--brand-50))', border: '2px solid var(--brand-500)', borderRadius: '12px', boxShadow: '0 3px 10px rgba(23,103,128,.18)', cursor: 'pointer' };
   const btnWa: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '12px 16px', borderRadius: '10px', background: '#25d366', color: '#fff', fontWeight: 800, textDecoration: 'none', fontSize: '0.95rem', border: 'none', cursor: 'pointer' };
   const btnTel: React.CSSProperties = { ...btnWa, background: 'var(--brand-700)' };
 
@@ -319,7 +319,7 @@ export default function LandingPreventivo() {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: '20px', alignItems: 'start' }}>
           {/* Calcolatore */}
-          <div style={{ background: 'linear-gradient(165deg,var(--brand-50) 0%,#ffffff 55%)', borderRadius: '16px', border: '1px solid var(--brand-300)', boxShadow: '0 8px 24px rgba(28,113,100,.10)', overflow: 'hidden' }}>
+          <div style={{ background: 'linear-gradient(165deg,var(--brand-50) 0%,#ffffff 55%)', borderRadius: '16px', border: '1px solid var(--brand-300)', boxShadow: '0 8px 24px rgba(23,103,128,.10)', overflow: 'hidden' }}>
             <div style={{ background: 'linear-gradient(90deg,var(--brand-800),var(--brand-700))', padding: '14px 24px', display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Calculator size={20} color="#fff" />
               <div>
@@ -452,7 +452,7 @@ export default function LandingPreventivo() {
                   )}
 
                   <button type="button" onClick={genera} disabled={previewLoading || numSelezionate === 0}
-                    style={{ marginTop: '4px', width: '100%', padding: '14px', border: 'none', borderRadius: '10px', background: previewLoading || numSelezionate === 0 ? 'var(--brand-300)' : 'linear-gradient(135deg,var(--brand-800),var(--brand-700))', color: '#fff', fontWeight: 800, fontSize: '1rem', cursor: previewLoading ? 'wait' : numSelezionate === 0 ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', boxShadow: '0 4px 14px rgba(28,113,100,.30)' }}>
+                    style={{ marginTop: '4px', width: '100%', padding: '14px', border: 'none', borderRadius: '10px', background: previewLoading || numSelezionate === 0 ? 'var(--brand-300)' : 'linear-gradient(135deg,var(--brand-800),var(--brand-700))', color: '#fff', fontWeight: 800, fontSize: '1rem', cursor: previewLoading ? 'wait' : numSelezionate === 0 ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', boxShadow: '0 4px 14px rgba(23,103,128,.30)' }}>
                     <Calculator size={18} /> {previewLoading ? 'Calcolo in corso...' : prev ? 'Rigenera preventivo' : 'Genera preventivo'}
                   </button>
                 </>

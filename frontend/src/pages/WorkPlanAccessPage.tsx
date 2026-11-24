@@ -1355,7 +1355,7 @@ export default function WorkPlanAccessPage({ workPlanId: propWorkPlanId }: { wor
 
         {/* Form upload — sempre visibile */}
 
-        <div className="tw-px-4 tw-py-3" style={{ borderBottom: allegati.length > 0 ? '1px solid #b9d5c6' : 'none' }}>
+        <div className="tw-px-4 tw-py-3" style={{ borderBottom: allegati.length > 0 ? '1px solid #c3e2e9' : 'none' }}>
 
           <div className="tw-flex tw-gap-2 tw-items-start tw-flex-wrap">
 

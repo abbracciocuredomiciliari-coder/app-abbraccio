@@ -226,8 +226,10 @@ function AppShell() {
         <button type="button" className="sidebar-close" onClick={() => setMenuOpen(false)} aria-label="Chiudi menu">
           <X size={22} />
         </button>
-        <div style={{ padding: '16px 12px 8px', textAlign: 'center', borderBottom: '1px solid rgba(255,255,255,0.15)', marginBottom: '8px' }}>
-          <img src="/logo.png" alt="Abbraccio Cure Domiciliari" style={{ width: '100%', maxWidth: '160px', height: 'auto', display: 'block', margin: '0 auto' }} />
+        <div style={{ padding: '14px 12px 10px', textAlign: 'center', borderBottom: '1px solid rgba(255,255,255,0.15)', marginBottom: '8px' }}>
+          <div style={{ background: '#fff', borderRadius: '12px', padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <img src="/logo.png" alt="Abbraccio Cure Domiciliari" style={{ width: '100%', maxWidth: '150px', maxHeight: '84px', objectFit: 'contain', display: 'block', margin: '0 auto' }} />
+          </div>
           {/* Menu a tendina switch modalità */}
           {user && (
             <div style={{ position: 'relative' }}>
@@ -291,8 +293,8 @@ function AppShell() {
                           padding: '11px 14px',
                           border: 'none',
                           borderBottom: '1px solid #f1f5f9',
-                          background: modalita === val ? '#edf5f0' : '#ffffff',
-                          color: modalita === val ? '#174c3c' : '#334155',
+                          background: modalita === val ? '#eef6f8' : '#ffffff',
+                          color: modalita === val ? '#12566c' : '#334155',
                           fontWeight: modalita === val ? 700 : 600,
                           fontSize: '0.85rem',
                           cursor: 'pointer',

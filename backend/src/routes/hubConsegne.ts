@@ -349,10 +349,11 @@ router.get('/snapshot', authenticateToken, async (req: AuthRequest, res: Respons
         .sort((a, b) => (b.itemCount - a.itemCount) || a.label.localeCompare(b.label, 'it'));
     }
 
-    // Registro lavori (schermata dedicata): da fare/in corso oggi + chiusi oggi.
-    // Stessa vista unificata: ogni riga resta collegata a fonte, paziente, storico.
+    // Registro lavori (schermata dedicata + home "Da fare"): da fare/in corso
+    // oggi + chiusi oggi. Stessa vista unificata: ogni riga resta collegata a
+    // fonte, paziente, storico. Sulla home serve per la lista piatta.
     let registro: any;
-    if (screen === 'registro') {
+    if (screen === 'registro' || screen === 'home') {
       const fineOggi = new Date(); fineOggi.setHours(23, 59, 59, 999);
       const inizioOggi = new Date(); inizioOggi.setHours(0, 0, 0, 0);
       const scade = (i: HubItem) => [i.dueAt, i.nextContactAt, i.waitCheckAt].some(d => d && new Date(d) <= fineOggi);

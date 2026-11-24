@@ -198,7 +198,7 @@ export default function ConsegnaEsterna() {
         )}
 
         {/* Suggerimento installazione app */}
-        <div style={{ marginTop: '16px', background: 'rgba(28,113,100,0.06)', border: '1px dashed var(--brand-300)', borderRadius: '12px', padding: '12px 16px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+        <div style={{ marginTop: '16px', background: 'rgba(23,103,128,0.06)', border: '1px dashed var(--brand-300)', borderRadius: '12px', padding: '12px 16px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
           <Smartphone size={20} color="var(--brand-700)" style={{ flexShrink: 0, marginTop: '2px' }} />
           <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569', lineHeight: 1.5 }}>
             <strong>Vuoi l'icona sul telefono?</strong> Apri il menu del browser (⋮ su Android, tasto condividi su iPhone) e scegli <strong>"Aggiungi a schermata Home"</strong>: avrai l'app con questa pagina a portata di tocco.

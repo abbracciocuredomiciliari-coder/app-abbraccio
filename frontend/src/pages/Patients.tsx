@@ -1356,7 +1356,7 @@ function Patients() {
             />
           </label>
           {/* Dati di nascita → servono per generare il codice fiscale in automatico */}
-          <div style={{ background: '#f0fdf9', border: '1px solid #b9d5c6', borderRadius: '10px', padding: '12px 14px' }}>
+          <div style={{ background: '#f0fdf9', border: '1px solid #c3e2e9', borderRadius: '10px', padding: '12px 14px' }}>
             <div className="tw-grid sm:tw-grid-cols-2 tw-gap-4">
               <label>
                 Sesso {!editingPatient && formData.ruoloContatto !== 'caregiver' ? '*' : ''} <span style={{ fontWeight: 400, color: '#64748b' }}>(per il CF)</span>
@@ -1439,7 +1439,7 @@ function Patients() {
                 </label>
               </div>
             )}
-            <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: '#15574d' }}>
+            <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: '#12566c' }}>
               {!editingPatient && formData.ruoloContatto !== 'caregiver'
                 ? 'Obbligatorio: serve per il codice fiscale e le fatture. Scegli il comune/stato dai suggerimenti (codice catastale ufficiale).'
                 : 'Serve per calcolare il codice fiscale quando il paziente non lo fornisce.'}

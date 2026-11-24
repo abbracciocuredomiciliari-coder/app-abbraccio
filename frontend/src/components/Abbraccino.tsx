@@ -146,7 +146,7 @@ export default function Abbraccino({ tipo, contesto, onSuggerimento }: Props) {
       {/* pulsante chiudi */}
       {open && (
         <button onClick={() => { setOpen(false); stopSpeech(); recRef.current?.abort(); (window as any).AbbraccinoFace?.setSmile(false); }} aria-label="Chiudi"
-          style={{ position: 'fixed', bottom: 18, right: 18, width: 62, height: 62, borderRadius: '50%', border: 'none', background: 'linear-gradient(135deg,var(--nav-900),var(--brand-700))', color: '#fff', cursor: 'pointer', boxShadow: '0 6px 22px rgba(28,113,100,.4)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          style={{ position: 'fixed', bottom: 18, right: 18, width: 62, height: 62, borderRadius: '50%', border: 'none', background: 'linear-gradient(135deg,var(--nav-900),var(--brand-700))', color: '#fff', cursor: 'pointer', boxShadow: '0 6px 22px rgba(23,103,128,.4)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <X size={26} />
         </button>
       )}

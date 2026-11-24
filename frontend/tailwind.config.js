@@ -16,11 +16,11 @@ export default {
       colors: {
         brand: {
           // Palette centrale: deve restare allineata a styles.css (:root --brand-*)
-          50: '#edf5f0', 100: '#d8e8df', 200: '#b9d5c6', 300: '#8abda4',
-          500: '#4a9480', 600: '#2c7f6c', 700: '#1c7164', 800: '#15574d',
-          DEFAULT: '#1c7164',
-          dark: '#15574d',
-          light: '#4a9480',
+          50: '#eef6f8', 100: '#e8f4f7', 200: '#c3e2e9', 300: '#8ed2d9',
+          500: '#3d899b', 600: '#237687', 700: '#176780', 800: '#12566c',
+          DEFAULT: '#176780',
+          dark: '#12566c',
+          light: '#3d899b',
         },
       },
       fontFamily: {

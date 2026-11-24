@@ -187,7 +187,7 @@ export default function RichiestaPresidi() {
                   {catalogoFiltrato.map(item => {
                     const inCarrello = carrello.some(c => c.item._id === item._id);
                     return (
-                      <tr key={item._id} style={{ borderBottom: '1px solid #f1f5f9', background: inCarrello ? 'rgba(28,113,100,0.04)' : 'transparent' }}>
+                      <tr key={item._id} style={{ borderBottom: '1px solid #f1f5f9', background: inCarrello ? 'rgba(23,103,128,0.04)' : 'transparent' }}>
                         <td style={{ padding: '8px 10px' }}>
                           <strong>{item.nome}</strong>
                           {item.dosaggio && <span style={{ marginLeft: '6px', fontSize: '0.8rem', color: '#888' }}>{item.dosaggio}</span>}

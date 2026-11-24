@@ -2023,7 +2023,7 @@ function WorkPlan() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                           {obiettiviModal.map((ob: any) => {
                             const statoColors: Record<string, { bg: string; color: string; label: string }> = {
-                              attivo:        { bg: 'rgba(28,113,100,0.08)',  color: 'var(--brand-700)', label: '🎯 Attivo' },
+                              attivo:        { bg: 'rgba(23,103,128,0.08)',  color: 'var(--brand-700)', label: '🎯 Attivo' },
                               raggiunto:     { bg: 'rgba(5,150,105,0.08)',  color: '#065f46', label: '✅ Raggiunto' },
                               parziale:      { bg: 'rgba(245,158,11,0.08)', color: '#92400e', label: '⚠️ Parziale' },
                               non_raggiunto: { bg: 'rgba(220,38,38,0.08)',  color: '#7f1d1d', label: '❌ Non raggiunto' },
