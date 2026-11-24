@@ -988,6 +988,25 @@ function Patients() {
     setPercorsoData(null);
   };
 
+  const toggleCafEsigenza = async (e: any, patient: Patient) => {
+    const attiva = !e.cafAttivo;
+    let importo: number | undefined;
+    if (attiva) {
+      const sug = Number(e.cafImporto ?? e.gestioneAmministrativa) || 0;
+      const resp = window.prompt('Quota CAF mensile netta (senza IVA) — modificabile in seguito:', sug ? String(sug) : '');
+      if (resp === null) return;
+      const v = Number(String(resp).replace(',', '.'));
+      if (!Number.isFinite(v) || v < 0) { alert('Importo non valido'); return; }
+      importo = v;
+    }
+    try {
+      await api.patch(`/badanti-intermediazione/${e._id}/caf`, { attivo: attiva, ...(importo !== undefined ? { importo } : {}) });
+      await apriPercorso(patient);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore aggiornamento CAF');
+    }
+  };
+
   const closeDocumentsModal = () => {
     setShowDocumentsModal(false);
     setSelectedPatient(null);
@@ -2375,6 +2394,15 @@ function Patients() {
                               <span className="tw-font-semibold">{e.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario non convivente'} — livello {e.livello}</span>
                               {e.oreSettimanali ? <span className="tw-text-slate-500 tw-ml-2">{e.oreSettimanali}h/sett</span> : null}
                               <span className={`tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded ${e.stato === 'annullata' ? 'tw-bg-red-100 tw-text-red-700' : e.stato === 'fatturata' ? 'tw-bg-emerald-100 tw-text-emerald-700' : 'tw-bg-slate-100 tw-text-slate-600'}`}>{STATO_ESIGENZA[e.stato] || e.stato}</span>
+                              {e.stato !== 'annullata' && (
+                                <button
+                                  onClick={() => toggleCafEsigenza(e, percorsoPatient)}
+                                  title={e.cafAttivo ? 'CAF mensile attivo — clicca per sospendere' : 'Spunta quando il contratto CCNL con la badante è stato stipulato'}
+                                  className={`tw-ml-2 tw-text-xs tw-px-2 tw-py-0.5 tw-rounded tw-border tw-cursor-pointer ${e.cafAttivo ? 'tw-bg-emerald-600 tw-text-white tw-border-emerald-600' : 'tw-bg-white tw-text-slate-600 tw-border-slate-300 hover:tw-bg-slate-50'}`}
+                                >
+                                  {e.cafAttivo ? '✓ CAF attivo' : '☑ Attiva CAF'}
+                                </button>
+                              )}
                               {(e.costoMensile != null || e.gestioneAmministrativa != null) && (
                                 <div className="tw-text-xs tw-text-slate-500 tw-mt-0.5">
                                   Costo lavoratore: € {Number(e.costoMensile || 0).toFixed(2)}/mese · Compenso Abbraccio: € {Number(e.gestioneAmministrativa || 0).toFixed(2)}

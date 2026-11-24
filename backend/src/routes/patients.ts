@@ -567,7 +567,7 @@ router.get('/:id/percorso', auditLog('patients', 'READ', req => req.params.id), 
         .select('titolo stato priorita createdAt').lean(),
       PatientDocument.find({ patient: pid }).sort({ createdAt: -1 }).select('category title createdAt').lean(),
       BadanteIntermediazione.find({ patient: pid }).sort({ createdAt: -1 })
-        .select('contrattoTipo livello oreSettimanali costoMensile gestioneAmministrativa stato preventivoId contrattoId fatturaId fattureGestione simulazione createdAt').lean(),
+        .select('contrattoTipo livello oreSettimanali costoMensile gestioneAmministrativa stato preventivoId contrattoId fatturaId fattureGestione simulazione cafAttivo cafImporto cafDa createdAt').lean(),
     ]);
 
     const preventivi = documenti.filter(d => d.tipo === 'preventivo');
