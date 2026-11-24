@@ -2355,6 +2355,57 @@ function Patients() {
                 </div>
               );
               const nRich = (d.richieste?.length || 0) + (d.schedeServizio?.length || 0);
+              const STATO_ESIGENZA: Record<string, string> = { aperta: 'Aperta', preventivo_emesso: 'Preventivo emesso', accettata: 'Accettata', fatturata: 'Fatturata', annullata: 'Annullata' };
+              if (isConsulenza || percorsoPatient.categoriaPrivata === 'intermediazione_badanti') {
+                return (
+                  <>
+                    {fase(1, 'Esigenza', (d.esigenze?.length || 0) + nRich, ((d.esigenze?.length || 0) + nRich) ? 'fatto' : 'vuoto',
+                      ((d.esigenze?.length || 0) + nRich) > 0 && (
+                        <>
+                          {d.esigenze?.map((e: any) => (
+                            <div key={e._id} className="tw-py-1.5 tw-px-2 tw-text-sm tw-border-b tw-border-slate-100 last:tw-border-0">
+                              <span className="tw-font-semibold">{e.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario non convivente'} — livello {e.livello}</span>
+                              {e.oreSettimanali ? <span className="tw-text-slate-500 tw-ml-2">{e.oreSettimanali}h/sett</span> : null}
+                              <span className={`tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded ${e.stato === 'annullata' ? 'tw-bg-red-100 tw-text-red-700' : e.stato === 'fatturata' ? 'tw-bg-emerald-100 tw-text-emerald-700' : 'tw-bg-slate-100 tw-text-slate-600'}`}>{STATO_ESIGENZA[e.stato] || e.stato}</span>
+                              {(e.costoMensile != null || e.gestioneAmministrativa != null) && (
+                                <div className="tw-text-xs tw-text-slate-500 tw-mt-0.5">
+                                  Costo lavoratore: € {Number(e.costoMensile || 0).toFixed(2)}/mese · Compenso Abbraccio: € {Number(e.gestioneAmministrativa || 0).toFixed(2)}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                          {d.richieste?.map((r: any) => (
+                            <div key={r._id} className="tw-py-1.5 tw-px-2 tw-text-sm tw-border-b tw-border-slate-100 last:tw-border-0">
+                              <span className="tw-font-semibold">{r.tipoServizio || 'Richiesta'}</span>
+                              <span className="tw-text-slate-500 tw-ml-2">{formatDate(r.createdAt)}</span>
+                              <span className="tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded tw-bg-slate-100 tw-text-slate-600">{r.stato}</span>
+                            </div>
+                          ))}
+                        </>
+                      ),
+                      btnFase('→ Calcolatore CCNL', () => { closePercorso(); navigate('/badanti-intermediazione'); }))}
+                    {fase(2, 'Preventivo', d.preventivi?.length || 0, d.preventivi?.some((p: any) => p.accettazione?.accettato) ? 'fatto' : d.preventivi?.length ? 'corso' : 'vuoto',
+                      d.preventivi?.length > 0 && d.preventivi.map(rigaDoc))}
+                    {fase(3, 'Accordo', d.contratti?.length || 0, d.contratti?.length ? 'fatto' : 'vuoto',
+                      d.contratti?.length > 0 && d.contratti.map((c: any) => (
+                        <div key={c._id} className="tw-py-1.5 tw-px-2 tw-text-sm tw-border-b tw-border-slate-100 last:tw-border-0">
+                          <span className="tw-font-semibold">Contratto {c.profilo}</span>
+                          <span className="tw-text-slate-500 tw-ml-2">{formatDate(c.data)}</span>
+                          <span className={`tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded ${c.stato === 'firmato' ? 'tw-bg-emerald-100 tw-text-emerald-700' : 'tw-bg-slate-100 tw-text-slate-600'}`}>{c.stato}</span>
+                        </div>
+                      )),
+                      btnFase('+ Contratto', () => { closePercorso(); apriContrattoModal(percorsoPatient); }))}
+                    {fase(4, 'Compenso e fattura', d.fatture?.length || 0, d.fatture?.some((f: any) => f.pagamento?.stato === 'saldato') ? 'fatto' : d.fatture?.length ? 'corso' : 'vuoto',
+                      d.fatture?.length > 0 && d.fatture.map(rigaDoc),
+                      btnFase('→ Fatturazione', () => { closePercorso(); navigate(`/gestione-fatturazione?paziente=${percorsoPatient._id}`); }))}
+                    <div className="tw-mt-4 tw-flex tw-gap-2 tw-flex-wrap">
+                      <button onClick={() => { closePercorso(); openDocumentsModal(percorsoPatient); }} className="tw-bg-indigo-600 tw-text-white tw-text-sm tw-px-3 tw-py-2 tw-rounded-lg">Documenti</button>
+                      <button onClick={() => { closePercorso(); setAttivitaPatient(percorsoPatient); }} className="tw-bg-teal-600 tw-text-white tw-text-sm tw-px-3 tw-py-2 tw-rounded-lg">+ Attività</button>
+                      <button onClick={() => { closePercorso(); navigate(`/ricerca?paziente=${percorsoPatient._id}`); }} className="tw-bg-slate-700 tw-text-white tw-text-sm tw-px-3 tw-py-2 tw-rounded-lg">Storico completo</button>
+                    </div>
+                  </>
+                );
+              }
               return (
                 <>
                   {fase(1, 'Richiesta', nRich, nRich > 0 ? 'fatto' : 'vuoto', nRich > 0 && (

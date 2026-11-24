@@ -15,6 +15,7 @@ import RichiestaPrenotazione from '../models/RichiestaPrenotazione';
 import SchedaServizio from '../models/SchedaServizio';
 import Attivita from '../models/Attivita';
 import PatientDocument from '../models/PatientDocument';
+import BadanteIntermediazione from '../models/BadanteIntermediazione';
 
 const router = Router();
 
@@ -552,7 +553,7 @@ router.get('/:id/percorso', auditLog('patients', 'READ', req => req.params.id), 
     if (!paziente) return res.status(404).json({ message: 'Paziente non trovato' });
 
     const pid = new Types.ObjectId(id);
-    const [richieste, schedeServizio, documenti, contratti, incarichi, consensi, consensiPrestazione, attivita, allegati] = await Promise.all([
+    const [richieste, schedeServizio, documenti, contratti, incarichi, consensi, consensiPrestazione, attivita, allegati, esigenze] = await Promise.all([
       RichiestaPrenotazione.find({ pazienteId: pid }).sort({ createdAt: -1 }).select('tipoServizio stato dataPreferita createdAt pazienteNome').lean(),
       SchedaServizio.find({ pazienteId: pid }).sort({ createdAt: -1 }).select('stato createdAt').lean(),
       DocumentoFatturazione.find({ patient: pid }).sort({ data: -1 })
@@ -565,6 +566,8 @@ router.get('/:id/percorso', auditLog('patients', 'READ', req => req.params.id), 
       Attivita.find({ praticaTipo: 'paziente', praticaId: pid }).sort({ createdAt: -1 }).limit(50)
         .select('titolo stato priorita createdAt').lean(),
       PatientDocument.find({ patient: pid }).sort({ createdAt: -1 }).select('category title createdAt').lean(),
+      BadanteIntermediazione.find({ patient: pid }).sort({ createdAt: -1 })
+        .select('contrattoTipo livello oreSettimanali costoMensile gestioneAmministrativa stato preventivoId contrattoId fatturaId fattureGestione simulazione createdAt').lean(),
     ]);
 
     const preventivi = documenti.filter(d => d.tipo === 'preventivo');
@@ -576,7 +579,7 @@ router.get('/:id/percorso', auditLog('patients', 'READ', req => req.params.id), 
       ...contratti.filter(c => c.stato === 'firmato').map(c => ({ tipo: `Incarico ${(c as any).profilo || ''}`.trim(), firmato: true, data: c.dataFirma || c.data })),
     ];
 
-    return res.json({ paziente, richieste, schedeServizio, preventivi, fatture, contratti, incarichi, firme, attivita, allegati });
+    return res.json({ paziente, richieste, schedeServizio, preventivi, fatture, contratti, incarichi, firme, attivita, allegati, esigenze });
   } catch (error) {
     return res.status(500).json({ message: 'Errore caricamento percorso pratica', error });
   }
