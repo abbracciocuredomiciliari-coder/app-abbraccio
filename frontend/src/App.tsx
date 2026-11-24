@@ -34,6 +34,7 @@ const RicercaGlobale = lazy(() => import('./pages/RicercaGlobale'));
 const Patients = lazy(() => import('./pages/Patients'));
 const Staff = lazy(() => import('./pages/Staff'));
 const WorkPlan = lazy(() => import('./pages/WorkPlan'));
+const PlanningLavoro = lazy(() => import('./pages/PlanningLavoro'));
 const Documentazione = lazy(() => import('./pages/Documentazione'));
 const Protocolli = lazy(() => import('./pages/Protocolli'));
 const Procedure = lazy(() => import('./pages/Procedure'));
@@ -521,6 +522,12 @@ function AppShell() {
                   Piani lavorativi
                 </Link>
               )}
+              {['admin', 'coordinator', 'direttore'].includes(user.role) && (
+                <Link to="/planning-lavoro" className={isActive('/planning-lavoro') ? 'active' : ''}>
+                  <ClipboardList size={18} />
+                  Planning di lavoro
+                </Link>
+              )}
 
               </details>
               {/* — Professionisti — */}
@@ -821,6 +828,7 @@ function AppShell() {
           <Route path="/patients" element={<ProtectedRoute><Patients /></ProtectedRoute>} />
           <Route path="/staff" element={<ProtectedRoute><Staff /></ProtectedRoute>} />
           <Route path="/workplan" element={<ProtectedRoute><WorkPlan /></ProtectedRoute>} />
+          <Route path="/planning-lavoro" element={<ProtectedRoute><PlanningLavoro /></ProtectedRoute>} />
           <Route path="/accesso/:workPlanId" element={<ProtectedRoute><WorkPlanAccessPage /></ProtectedRoute>} />
           <Route path="/workplan-access/:workPlanId" element={<ProtectedRoute><WorkPlanAccessPage /></ProtectedRoute>} />
           <Route path="/strumenti" element={<ProtectedRoute><Strumenti /></ProtectedRoute>} />
