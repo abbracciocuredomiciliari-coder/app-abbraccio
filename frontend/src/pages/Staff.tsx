@@ -174,7 +174,16 @@ function Staff() {
       );
       const d = await r.json();
       if (d.length > 0) {
-        setZonaForm(f => ({ ...f, domicilioCoords: { lat: parseFloat(d[0].lat), lng: parseFloat(d[0].lon) } }));
+        // Se il display_name è più completo del testo digitato (con città), proponilo
+        const nomeCompleto = String(d[0].display_name || '')
+          .split(',').map((s: string) => s.trim()).filter(Boolean)
+          .filter((s: string, i: number, arr: string[]) => !(i === arr.length - 1 && /^\d{5}$/.test(s)) && s !== 'Italia')
+          .slice(0, 3).join(', ');
+        setZonaForm(f => ({
+          ...f,
+          domicilioCoords: { lat: parseFloat(d[0].lat), lng: parseFloat(d[0].lon) },
+          domicilioPartenza: nomeCompleto && nomeCompleto.length > f.domicilioPartenza.length ? nomeCompleto : f.domicilioPartenza,
+        }));
       } else {
         setZonaGeoError('Indirizzo non trovato.');
       }
@@ -205,6 +214,22 @@ function Staff() {
   const [multiWhatsApp, setMultiWhatsApp] = useState(false);
   const toggleSelezionatoWA = (id: string) =>
     setSelezionatiWA(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
+  // Popup "dove si trova" sulla chip zona: reverse-geocode delle coordinate salvate
+  const [zonaPopup, setZonaPopup] = useState<{ id: string; testo: string; loading: boolean } | null>(null);
+  const mostraZona = async (staff: StaffMember) => {
+    if (!staff.domicilioCoords) return;
+    if (zonaPopup?.id === staff._id) { setZonaPopup(null); return; }
+    setZonaPopup({ id: staff._id, testo: 'Ricerca località…', loading: true });
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${staff.domicilioCoords.lat}&lon=${staff.domicilioCoords.lng}&zoom=14&accept-language=it`);
+      const d = await r.json();
+      const a = d.address || {};
+      const citta = a.city || a.town || a.village || a.municipality || a.county || '';
+      setZonaPopup({ id: staff._id, testo: citta ? `${citta}${a.province || a.county ? '' : ''}` : (d.display_name || 'Località sconosciuta'), loading: false });
+    } catch {
+      setZonaPopup({ id: staff._id, testo: 'Località non trovata', loading: false });
+    }
+  };
 
   useEffect(() => {
     loadStaff();
@@ -975,9 +1000,39 @@ function Staff() {
                     {/* ── Zona lavorativa ── */}
                     <div className="tw-mt-1.5 tw-flex tw-flex-wrap tw-items-center tw-gap-2">
                       {staff.domicilioPartenza ? (
-                        <span className="tw-text-[0.8rem] tw-bg-green-50 tw-border tw-border-green-200 tw-rounded-md tw-px-2 tw-py-0.5 tw-text-green-800 tw-inline-flex tw-items-center tw-gap-1">
-                          📍 {staff.domicilioPartenza} — {staff.raggioAzioneKm ?? 10} km
-                          {staff.domicilioCoords && <span className="tw-text-green-600">✓</span>}
+                        <span className="tw-relative tw-inline-flex">
+                          {staff.domicilioCoords ? (
+                            <button
+                              type="button"
+                              onClick={() => mostraZona(staff)}
+                              title="Mostra la località sulla mappa"
+                              className="tw-text-[0.8rem] tw-bg-green-50 tw-border tw-border-green-200 tw-rounded-md tw-px-2 tw-py-0.5 tw-text-green-800 tw-inline-flex tw-items-center tw-gap-1 tw-cursor-pointer hover:tw-bg-green-100"
+                            >
+                              📍 {staff.domicilioPartenza} — {staff.raggioAzioneKm ?? 10} km
+                              <span className="tw-text-green-600">✓</span>
+                              <span className="tw-text-sky-600">🗺</span>
+                            </button>
+                          ) : (
+                            <span className="tw-text-[0.8rem] tw-bg-green-50 tw-border tw-border-green-200 tw-rounded-md tw-px-2 tw-py-0.5 tw-text-green-800 tw-inline-flex tw-items-center tw-gap-1">
+                              📍 {staff.domicilioPartenza} — {staff.raggioAzioneKm ?? 10} km
+                            </span>
+                          )}
+                          {zonaPopup?.id === staff._id && (
+                            <span className="tw-absolute tw-top-full tw-left-0 tw-z-40 tw-mt-1 tw-bg-white tw-border tw-border-slate-200 tw-rounded-lg tw-shadow-xl tw-p-2.5 tw-text-[0.8rem] tw-text-slate-800 tw-whitespace-nowrap">
+                              {zonaPopup.loading ? zonaPopup.testo : (
+                                <>
+                                  <span className="tw-font-bold tw-text-slate-700">📍 {zonaPopup.testo}</span>
+                                  <a
+                                    href={`https://www.openstreetmap.org/?mlat=${staff.domicilioCoords!.lat}&mlon=${staff.domicilioCoords!.lng}#map=15/${staff.domicilioCoords!.lat}/${staff.domicilioCoords!.lng}`}
+                                    target="_blank" rel="noreferrer"
+                                    className="tw-ml-2 tw-text-sky-700 tw-font-bold tw-underline"
+                                  >
+                                    Apri in mappa ↗
+                                  </a>
+                                </>
+                              )}
+                            </span>
+                          )}
                         </span>
                       ) : (
                         <span className="tw-text-[0.78rem] tw-bg-amber-50 tw-border tw-border-amber-300 tw-rounded-md tw-px-2 tw-py-0.5 tw-text-amber-800">
