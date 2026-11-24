@@ -6,6 +6,15 @@ import { authorizeRole } from '../middleware/roles';
 import { auditLog } from '../middleware/audit';
 import { encrypt, hashForSearch } from '../utils/encryption';
 import { calcolaCodiceFiscale } from '../utils/codiceFiscale';
+import DocumentoFatturazione from '../models/DocumentoFatturazione';
+import ContrattoPaziente from '../models/ContrattoPaziente';
+import WorkPlan from '../models/WorkPlan';
+import ConsensoGDPR from '../models/ConsensoGDPR';
+import ConsensoPrestazioneSanitaria from '../models/ConsensoPrestazioneSanitaria';
+import RichiestaPrenotazione from '../models/RichiestaPrenotazione';
+import SchedaServizio from '../models/SchedaServizio';
+import Attivita from '../models/Attivita';
+import PatientDocument from '../models/PatientDocument';
 
 const router = Router();
 
@@ -530,6 +539,46 @@ router.patch('/:id/dati-clinici', authorizeRole('admin', 'coordinator', 'operato
     return res.json(paziente);
   } catch (error) {
     return res.status(500).json({ message: 'Errore aggiornamento dati clinici', error });
+  }
+});
+
+// GET /api/patients/:id/percorso - Vista pratica unica: richiesta -> preventivo -> incarico -> firma -> fattura
+// Aggrega SOLO in lettura le entità collegate al paziente (nessuna modifica, nessuna fusione)
+router.get('/:id/percorso', auditLog('patients', 'READ', req => req.params.id), async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) return res.status(400).json({ message: 'ID paziente non valido' });
+    const paziente = await Patient.findById(id).lean();
+    if (!paziente) return res.status(404).json({ message: 'Paziente non trovato' });
+
+    const pid = new Types.ObjectId(id);
+    const [richieste, schedeServizio, documenti, contratti, incarichi, consensi, consensiPrestazione, attivita, allegati] = await Promise.all([
+      RichiestaPrenotazione.find({ pazienteId: pid }).sort({ createdAt: -1 }).select('tipoServizio stato dataPreferita createdAt pazienteNome').lean(),
+      SchedaServizio.find({ pazienteId: pid }).sort({ createdAt: -1 }).select('stato createdAt').lean(),
+      DocumentoFatturazione.find({ patient: pid }).sort({ data: -1 })
+        .select('numero tipo stato data totale prestazioni.descrizione accettazione pagamento.stato firma.firmato documentoOrigineId notaCreditoDiId tipoDocumentoFiscale importoBollo').lean(),
+      ContrattoPaziente.find({ patient: pid }).sort({ data: -1 }).lean(),
+      WorkPlan.find({ patient: pid }).sort({ date: -1 }).limit(50)
+        .select('date startTime endTime status serviceType statoAccettazione staff').lean(),
+      ConsensoGDPR.find({ patientId: id }).select('firmato dataFirma revocato createdAt').lean(),
+      ConsensoPrestazioneSanitaria.find({ patientId: id }).select('dataFirma revocato createdAt').lean(),
+      Attivita.find({ praticaTipo: 'paziente', praticaId: pid }).sort({ createdAt: -1 }).limit(50)
+        .select('titolo stato priorita createdAt').lean(),
+      PatientDocument.find({ patient: pid }).sort({ createdAt: -1 }).select('category title createdAt').lean(),
+    ]);
+
+    const preventivi = documenti.filter(d => d.tipo === 'preventivo');
+    const fatture = documenti.filter(d => d.tipo === 'fattura');
+    const firme = [
+      ...consensi.map(c => ({ tipo: 'Consenso GDPR', firmato: !!c.firmato, data: c.dataFirma || c.createdAt, revocato: c.revocato })),
+      ...consensiPrestazione.map(c => ({ tipo: 'Consenso prestazione sanitaria', firmato: true, data: c.dataFirma || c.createdAt, revocato: c.revocato })),
+      ...documenti.filter(d => d.firma?.firmato).map(d => ({ tipo: `${d.tipo === 'preventivo' ? 'Preventivo' : 'Fattura'} ${d.numero}`, firmato: true, data: d.firma!.firmatoIl, documentoId: d._id })),
+      ...contratti.filter(c => c.stato === 'firmato').map(c => ({ tipo: `Incarico ${(c as any).profilo || ''}`.trim(), firmato: true, data: c.dataFirma || c.data })),
+    ];
+
+    return res.json({ paziente, richieste, schedeServizio, preventivi, fatture, contratti, incarichi, firme, attivita, allegati });
+  } catch (error) {
+    return res.status(500).json({ message: 'Errore caricamento percorso pratica', error });
   }
 });
 

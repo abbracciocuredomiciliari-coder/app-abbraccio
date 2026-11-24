@@ -35,13 +35,14 @@ interface Riga {
 
 interface Conteggi { daIncassare: number; incassato: number; fatturato: number; ivaFatture: number; bolloFatture: number; daPagare: number; fattureScadute: number; fattureRicevute: number }
 
-type Sezione = 'panoramica' | 'documenti' | 'incassi' | 'fornitori' | 'scadenze' | 'lavorazioni' | 'commercialista' | 'archivio';
+type Sezione = 'panoramica' | 'documenti' | 'preventivi' | 'incassi' | 'fornitori' | 'scadenze' | 'lavorazioni' | 'commercialista' | 'archivio';
 
 const SEZIONI: { id: Sezione; label: string }[] = [
-  { id: 'panoramica', label: 'Panoramica' },
+  { id: 'panoramica', label: 'Da fare' },
+  { id: 'preventivi', label: 'Preventivi' },
   { id: 'documenti', label: 'Documenti' },
-  { id: 'incassi', label: 'Incassi e pagamenti' },
-  { id: 'fornitori', label: 'Fornitori e pagamenti' },
+  { id: 'incassi', label: 'Fatture e incassi' },
+  { id: 'fornitori', label: 'Costi' },
   { id: 'scadenze', label: 'Scadenze' },
   { id: 'lavorazioni', label: 'Lavorazioni' },
   { id: 'commercialista', label: 'Commercialista' },
@@ -141,6 +142,9 @@ export default function Amministrazione() {
     switch (sezione) {
       case 'documenti':
         return filtri.origine ? righe.filter(r => r.origine === filtri.origine) : righe;
+      case 'preventivi':
+        // Preventivi e invii separati dal fatturato (regola demo Fase 3)
+        return righe.filter(r => r.origine === 'preventivo' || r.origine === 'invio');
       case 'incassi':
         return righe.filter(r => r.origine === 'fattura' || r.origine === 'nota_credito');
       case 'fornitori':
@@ -682,6 +686,25 @@ export default function Amministrazione() {
             <div className="ab-notice" style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
               <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--warning)' }} />
               <span>Le numerazioni e le regole contabili (note di credito, acconti, registri IVA) vanno verificate con il commercialista prima dell'uso fiscale. I documenti esistenti restano nelle gestioni dedicate; questo archivio li aggrega per la direzione con origine e stato riconoscibili.</span>
+            </div>
+          </>
+        );
+
+      case 'preventivi':
+        return (
+          <>
+            <div className="ab-notice">
+              Preventivi e invii: importi stimati, non fatturato. «Accettato» non significa già fatturato — verifica il documento fiscale collegato prima di emettere.
+            </div>
+            <div className="ab-panel">
+              <div className="ab-panel-head">
+                <h2 className="ab-h2">Preventivi e invii</h2>
+                <span className="ab-count">{righeVisibili.length} risultati</span>
+              </div>
+              <BarraFiltri mostraOrigine={false} />
+              {righeVisibili.length === 0
+                ? <p className="ab-empty">Nessun preventivo o invio corrisponde ai filtri selezionati.</p>
+                : <TabellaDocumenti rows={righeVisibili} />}
             </div>
           </>
         );

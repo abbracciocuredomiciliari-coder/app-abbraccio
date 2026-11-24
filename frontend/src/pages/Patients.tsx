@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState, useRef } from 'react';
+import { FormEvent, ReactNode, useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useModalita } from '../context/ModalitaContext';
@@ -230,6 +230,9 @@ function Patients() {
 
   // Document management state
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [percorsoPatient, setPercorsoPatient] = useState<Patient | null>(null);
+  const [percorsoData, setPercorsoData] = useState<any | null>(null);
+  const [percorsoLoading, setPercorsoLoading] = useState(false);
   const [documents, setDocuments] = useState<PatientDocument[]>([]);
   const [showDocumentsModal, setShowDocumentsModal] = useState(false);
   const [attivitaPatient, setAttivitaPatient] = useState<Patient | null>(null);
@@ -956,6 +959,25 @@ function Patients() {
     setSelectedCategory('');
     await Promise.all([loadPatientDocuments(patient._id), loadActiveConsenso(patient._id)]);
     setShowDocumentsModal(true);
+  };
+
+  const apriPercorso = async (patient: Patient) => {
+    setPercorsoPatient(patient);
+    setPercorsoData(null);
+    setPercorsoLoading(true);
+    try {
+      const res = await api.get(`/patients/${patient._id}/percorso`);
+      setPercorsoData(res.data);
+    } catch {
+      setPercorsoData({ errore: true });
+    } finally {
+      setPercorsoLoading(false);
+    }
+  };
+
+  const closePercorso = () => {
+    setPercorsoPatient(null);
+    setPercorsoData(null);
   };
 
   const closeDocumentsModal = () => {
@@ -1859,6 +1881,14 @@ function Patients() {
                     Contratto
                   </button>
                   <button
+                    onClick={() => apriPercorso(patient)}
+                    className="tw-bg-brand-700 tw-text-white tw-whitespace-nowrap"
+                    title="Percorso pratica: richiesta → preventivo → incarico → firma → fattura"
+                  >
+                    <FileText size={16} />
+                    Percorso
+                  </button>
+                  <button
                     onClick={() => navigate(`/ricerca?paziente=${patient._id}`)}
                     className="tw-bg-teal-700 tw-text-white tw-whitespace-nowrap"
                     title="Storico completo: preventivi, fatture, contratti, email, consegne e operatori assegnati"
@@ -2266,6 +2296,154 @@ function Patients() {
             onCancel={() => setAttivitaPatient(null)}
           />
         </Modal>
+      )}
+
+      {percorsoPatient && (
+        <div className="tw-fixed tw-inset-0 tw-z-50 tw-bg-black/60 tw-flex tw-items-start tw-justify-center tw-p-4 tw-overflow-y-auto" onClick={closePercorso}>
+          <div className="tw-bg-white tw-rounded-2xl tw-shadow-2xl tw-w-full tw-max-w-[900px] tw-my-10 tw-p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="tw-flex tw-justify-between tw-items-center tw-mb-4 tw-gap-3 tw-flex-wrap">
+              <div>
+                <h3 className="tw-m-0 tw-flex tw-items-center tw-gap-2.5 tw-text-lg tw-text-slate-800">
+                  <FileText size={22} />
+                  Percorso pratica
+                </h3>
+                <p className="tw-m-0 tw-mt-1 tw-text-slate-500 tw-text-[0.92rem]">
+                  {percorsoPatient.firstName} {percorsoPatient.lastName} · {percorsoPatient.address}
+                </p>
+              </div>
+              <button onClick={closePercorso} className="tw-bg-slate-100 tw-border tw-border-slate-200 tw-rounded-md tw-px-2.5 tw-py-1.5 tw-cursor-pointer hover:tw-bg-slate-200">✕</button>
+            </div>
+
+            {percorsoLoading && <p className="tw-text-slate-500">Caricamento percorso…</p>}
+            {!percorsoLoading && percorsoData?.errore && <p className="tw-text-red-600">Errore nel caricamento del percorso.</p>}
+
+            {!percorsoLoading && percorsoData && !percorsoData.errore && (() => {
+              const d = percorsoData;
+              const statoDoc = (doc: any) => {
+                if (doc.stato === 'annullato') return <span className="tw-text-red-600 tw-font-semibold">Annullato</span>;
+                if (doc.tipo === 'preventivo' && doc.accettazione?.accettato) return <span className="tw-text-emerald-600 tw-font-semibold">Accettato</span>;
+                if (doc.firma?.firmato) return <span className="tw-text-emerald-600 tw-font-semibold">Firmato</span>;
+                if (doc.tipo === 'fattura' && doc.pagamento?.stato === 'saldato') return <span className="tw-text-emerald-600 tw-font-semibold">Saldato</span>;
+                if (doc.tipo === 'fattura' && doc.pagamento?.stato === 'parziale') return <span className="tw-text-amber-600 tw-font-semibold">Parziale</span>;
+                return <span className="tw-text-slate-500">Emesso</span>;
+              };
+              const fase = (num: number, titolo: string, count: number, stato: 'fatto' | 'corso' | 'vuoto', corpo: ReactNode) => (
+                <div className="tw-mb-3">
+                  <div className={`tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-t-lg tw-border ${stato === 'fatto' ? 'tw-bg-emerald-50 tw-border-emerald-200' : stato === 'corso' ? 'tw-bg-amber-50 tw-border-amber-200' : 'tw-bg-slate-50 tw-border-slate-200'}`}>
+                    <span className={`tw-w-6 tw-h-6 tw-rounded-full tw-flex tw-items-center tw-justify-center tw-text-xs tw-font-bold ${stato === 'fatto' ? 'tw-bg-emerald-600 tw-text-white' : stato === 'corso' ? 'tw-bg-amber-500 tw-text-white' : 'tw-bg-slate-300 tw-text-slate-600'}`}>{num}</span>
+                    <span className="tw-font-semibold tw-text-slate-800">{titolo}</span>
+                    <span className="tw-ml-auto tw-text-xs tw-text-slate-500">{count > 0 ? `${count} elemento${count > 1 ? 'i' : ''}` : '—'}</span>
+                  </div>
+                  {corpo && <div className="tw-border tw-border-t-0 tw-border-slate-200 tw-rounded-b-lg tw-p-2 tw-bg-white">{corpo}</div>}
+                </div>
+              );
+              const rigaDoc = (doc: any) => (
+                <div key={doc._id} className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-py-1.5 tw-px-2 tw-border-b tw-border-slate-100 last:tw-border-0 tw-text-sm">
+                  <span className="tw-font-mono tw-font-semibold tw-text-slate-700">{doc.numero}</span>
+                  <span className="tw-text-slate-500">{formatDate(doc.data)}</span>
+                  <span className="tw-text-slate-700 tw-font-semibold">€ {Number(doc.totale || 0).toFixed(2)}</span>
+                  {statoDoc(doc)}
+                  {doc.tipoDocumentoFiscale === 'nota_credito' && <span className="tw-text-xs tw-bg-purple-100 tw-text-purple-700 tw-px-1.5 tw-py-0.5 tw-rounded">nota credito</span>}
+                </div>
+              );
+              const nRich = (d.richieste?.length || 0) + (d.schedeServizio?.length || 0);
+              return (
+                <>
+                  {fase(1, 'Richiesta', nRich, nRich > 0 ? 'fatto' : 'vuoto', nRich > 0 && (
+                    <>
+                      {d.richieste?.map((r: any) => (
+                        <div key={r._id} className="tw-py-1.5 tw-px-2 tw-text-sm tw-border-b tw-border-slate-100 last:tw-border-0">
+                          <span className="tw-font-semibold">{r.tipoServizio || 'Richiesta'}</span>
+                          <span className="tw-text-slate-500 tw-ml-2">{formatDate(r.createdAt)}</span>
+                          <span className="tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded tw-bg-slate-100 tw-text-slate-600">{r.stato}</span>
+                        </div>
+                      ))}
+                      {d.schedeServizio?.map((s: any) => (
+                        <div key={s._id} className="tw-py-1.5 tw-px-2 tw-text-sm tw-border-b tw-border-slate-100 last:tw-border-0">
+                          <span className="tw-font-semibold">Scheda servizio</span>
+                          <span className="tw-text-slate-500 tw-ml-2">{formatDate(s.createdAt)}</span>
+                          <span className="tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded tw-bg-slate-100 tw-text-slate-600">{s.stato}</span>
+                        </div>
+                      ))}
+                    </>
+                  ))}
+                  {fase(2, 'Preventivo', d.preventivi?.length || 0, d.preventivi?.some((p: any) => p.accettazione?.accettato) ? 'fatto' : d.preventivi?.length ? 'corso' : 'vuoto',
+                    d.preventivi?.length > 0 && d.preventivi.map(rigaDoc))}
+                  {fase(3, 'Incarico', (d.contratti?.length || 0) + (d.incarichi?.length || 0), (d.contratti?.length || d.incarichi?.length) ? 'fatto' : 'vuoto',
+                    (d.contratti?.length || d.incarichi?.length) > 0 && (
+                      <>
+                        {d.contratti?.map((c: any) => (
+                          <div key={c._id} className="tw-py-1.5 tw-px-2 tw-text-sm tw-border-b tw-border-slate-100 last:tw-border-0">
+                            <span className="tw-font-semibold">Contratto {c.profilo}</span>
+                            <span className="tw-text-slate-500 tw-ml-2">{formatDate(c.data)}</span>
+                            <span className={`tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded ${c.stato === 'firmato' ? 'tw-bg-emerald-100 tw-text-emerald-700' : 'tw-bg-slate-100 tw-text-slate-600'}`}>{c.stato}</span>
+                          </div>
+                        ))}
+                        {d.incarichi?.map((w: any) => (
+                          <div key={w._id} className="tw-py-1.5 tw-px-2 tw-text-sm tw-border-b tw-border-slate-100 last:tw-border-0">
+                            <span className="tw-font-semibold">{w.serviceType || 'Piano'}</span>
+                            <span className="tw-text-slate-500 tw-ml-2">{formatDate(w.date)} {w.startTime || ''}</span>
+                            <span className="tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded tw-bg-slate-100 tw-text-slate-600">{w.statoAccettazione || w.status}</span>
+                          </div>
+                        ))}
+                      </>
+                    ))}
+                  {fase(4, 'Firme', d.firme?.length || 0, d.firme?.length ? 'fatto' : 'vuoto',
+                    d.firme?.length > 0 && d.firme.map((f: any, i: number) => (
+                      <div key={i} className="tw-py-1.5 tw-px-2 tw-text-sm tw-border-b tw-border-slate-100 last:tw-border-0">
+                        <span className="tw-font-semibold">{f.tipo}</span>
+                        <span className="tw-text-slate-500 tw-ml-2">{f.data ? formatDate(f.data) : ''}</span>
+                        {f.revocato ? <span className="tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded tw-bg-red-100 tw-text-red-700">revocato</span>
+                          : <span className="tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded tw-bg-emerald-100 tw-text-emerald-700">firmato</span>}
+                      </div>
+                    )))}
+                  {fase(5, 'Fattura', d.fatture?.length || 0, d.fatture?.some((f: any) => f.pagamento?.stato === 'saldato') ? 'fatto' : d.fatture?.length ? 'corso' : 'vuoto',
+                    d.fatture?.length > 0 && d.fatture.map(rigaDoc))}
+
+                  {(d.attivita?.length > 0 || d.allegati?.length > 0) && (
+                    <div className="tw-mt-4 tw-grid tw-grid-cols-1 md:tw-grid-cols-2 tw-gap-3">
+                      {d.attivita?.length > 0 && (
+                        <div className="tw-border tw-border-slate-200 tw-rounded-lg tw-p-3">
+                          <h4 className="tw-m-0 tw-mb-2 tw-text-sm tw-font-bold tw-text-slate-700">Attività collegate ({d.attivita.length})</h4>
+                          {d.attivita.slice(0, 8).map((a: any) => (
+                            <div key={a._id} className="tw-text-xs tw-py-1 tw-text-slate-600 tw-border-b tw-border-slate-100 last:tw-border-0">
+                              {a.titolo} — <span className="tw-text-slate-400">{a.stato}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {d.allegati?.length > 0 && (
+                        <div className="tw-border tw-border-slate-200 tw-rounded-lg tw-p-3">
+                          <h4 className="tw-m-0 tw-mb-2 tw-text-sm tw-font-bold tw-text-slate-700">Allegati ({d.allegati.length})</h4>
+                          {d.allegati.slice(0, 8).map((a: any) => (
+                            <div key={a._id} className="tw-text-xs tw-py-1 tw-text-slate-600 tw-border-b tw-border-slate-100 last:tw-border-0">
+                              {a.title} — <span className="tw-text-slate-400">{a.category}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="tw-mt-4 tw-flex tw-gap-2 tw-flex-wrap">
+                    <button
+                      onClick={() => { closePercorso(); apriPreventivoRapido(percorsoPatient); }}
+                      className="tw-bg-brand-700 tw-text-white tw-text-sm tw-px-3 tw-py-2 tw-rounded-lg"
+                    >
+                      + Preventivo
+                    </button>
+                    <button
+                      onClick={() => { closePercorso(); navigate(`/ricerca?paziente=${percorsoPatient._id}`); }}
+                      className="tw-bg-slate-700 tw-text-white tw-text-sm tw-px-3 tw-py-2 tw-rounded-lg"
+                    >
+                      Storico completo
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
       )}
 
       {showDocumentsModal && selectedPatient && (
