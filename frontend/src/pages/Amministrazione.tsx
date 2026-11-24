@@ -398,10 +398,11 @@ export default function Amministrazione() {
     if (sezione === 'caf') caricaCaf();
   }, [sezione, cafMese]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const generaFatturaCaf = async (id: string) => {
-    setCafBusy(id);
+  const generaFatturaCaf = async (r: any) => {
+    setCafBusy(r.id);
     try {
-      await api.post(`/badanti-intermediazione/${id}/fattura-gestione`, { meseRiferimento: cafMese });
+      const url = r.tipo === 'esigenza' ? `/badanti-intermediazione/${r.id}/fattura-gestione` : `/patients/${r.id}/caf/fattura`;
+      await api.post(url, { meseRiferimento: cafMese });
       await caricaCaf();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore generazione fattura CAF');
@@ -422,10 +423,12 @@ export default function Amministrazione() {
     }
   };
 
-  const toggleCaf = async (id: string, attivo: boolean, importo?: number) => {
-    setCafBusy(id);
+  const cafBase = (r: any) => r.tipo === 'esigenza' ? `/badanti-intermediazione/${r.id}/caf` : `/patients/${r.id}/caf`;
+
+  const toggleCaf = async (r: any, attivo: boolean, importo?: number) => {
+    setCafBusy(r.id);
     try {
-      await api.patch(`/badanti-intermediazione/${id}/caf`, { attivo, ...(importo !== undefined ? { importo } : {}) });
+      await api.patch(cafBase(r), { attivo, ...(importo !== undefined ? { importo } : {}) });
       await caricaCaf();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore aggiornamento CAF');
@@ -434,12 +437,12 @@ export default function Amministrazione() {
     }
   };
 
-  const salvaImportoCaf = async (id: string, valore: string) => {
+  const salvaImportoCaf = async (r: any, valore: string) => {
     const imp = Number(String(valore).replace(',', '.'));
     if (!Number.isFinite(imp) || imp < 0) return;
-    setCafBusy(id);
+    setCafBusy(r.id);
     try {
-      await api.patch(`/badanti-intermediazione/${id}/caf`, { importo: imp });
+      await api.patch(cafBase(r), { importo: imp });
       await caricaCaf();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore aggiornamento importo');
@@ -891,12 +894,12 @@ export default function Amministrazione() {
                               <strong>{r.paziente?.nome || '—'}</strong>
                               {r.paziente?.telefono && <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>{r.paziente.telefono}</div>}
                             </td>
-                            <td>{r.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario'} · {r.livello}</td>
+                            <td>{r.contrattoTipo ? `${r.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario'} · ${r.livello}` : '—'}</td>
                             <td style={{ textAlign: 'right' }}>
                               <input
                                 type="number" min={0} step="0.01" defaultValue={r.cafNetto}
                                 key={`${r.id}-${r.cafNetto}`}
-                                onBlur={e => { const v = Number(e.target.value.replace(',', '.')); if (Number.isFinite(v) && Math.abs(v - r.cafNetto) > 0.004) salvaImportoCaf(r.id, e.target.value); }}
+                                onBlur={e => { const v = Number(e.target.value.replace(',', '.')); if (Number.isFinite(v) && Math.abs(v - r.cafNetto) > 0.004) salvaImportoCaf(r, e.target.value); }}
                                 className="ab-input" style={{ width: 90, textAlign: 'right' }}
                                 title="Quota CAF netta mensile — modificabile"
                               />
@@ -916,7 +919,7 @@ export default function Amministrazione() {
                             <td>
                               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                 {!r.fattura && (
-                                  <button className="ab-btn ab-btn--primary" disabled={busy} onClick={() => generaFatturaCaf(r.id)}>
+                                  <button className="ab-btn ab-btn--primary" disabled={busy} onClick={() => generaFatturaCaf(r)}>
                                     {busy ? '…' : '🧾 Genera fattura'}
                                   </button>
                                 )}
@@ -928,7 +931,7 @@ export default function Amministrazione() {
                                     {busy ? '…' : '✓ Incassato'}
                                   </button>
                                 )}
-                                <button className="ab-btn" disabled={busy} onClick={() => toggleCaf(r.id, false)} title="Sospende il promemoria mensile (es. contratto terminato)">Sospendi</button>
+                                <button className="ab-btn" disabled={busy} onClick={() => toggleCaf(r, false)} title="Sospende il promemoria mensile (es. contratto terminato)">Sospendi</button>
                               </div>
                             </td>
                           </tr>
@@ -959,7 +962,7 @@ export default function Amministrazione() {
                       {cafDaAttivare.map(r => (
                         <tr key={r.id}>
                           <td><strong>{r.paziente?.nome || '—'}</strong></td>
-                          <td>{r.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario'} · {r.livello}</td>
+                          <td>{r.contrattoTipo ? `${r.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario'} · ${r.livello}` : '—'}</td>
                           <td style={{ textAlign: 'right' }}>
                             <input
                               type="number" min={0} step="0.01" defaultValue={r.cafNetto}
@@ -975,7 +978,7 @@ export default function Amministrazione() {
                               disabled={cafBusy === r.id}
                               onClick={() => {
                                 const v = Number((document.getElementById(`caf-imp-${r.id}`) as HTMLInputElement)?.value.replace(',', '.') || 0);
-                                toggleCaf(r.id, true, Number.isFinite(v) ? v : undefined);
+                                toggleCaf(r, true, Number.isFinite(v) ? v : undefined);
                               }}
                               title="Spunta quando il contratto CCNL con la badante è stato stipulato (fuori dal gestionale) — da qui parte il promemoria incasso ogni fine mese"
                             >

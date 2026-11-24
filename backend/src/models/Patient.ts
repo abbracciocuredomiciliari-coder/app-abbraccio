@@ -49,6 +49,14 @@ export interface IPatient extends Document {
   // === CATEGORIA SERVIZIO PRIVATO ===
   categoriaPrivata?: 'diagnostica' | 'prelievi' | 'assistenza_domiciliare' | 'trasporto' | 'visite_mediche' | 'riabilitazione' | 'intermediazione_badanti';
 
+  // === CAF SANITARIO (intermediazione badanti) ===
+  // Spunta manuale: la famiglia ha stipulato il contratto CCNL con la badante
+  // (fatto fuori dal gestionale). Da lì il compenso mensile va ricordato.
+  cafAttivo?: boolean;
+  cafDa?: Date;
+  cafImporto?: number;        // quota netta mensile, modificabile
+  cafFatture?: Types.ObjectId[];
+
   // === ALERT PAI IN SCADENZA ===
   alertPaiVisto?: {
     vistoIl: Date;
@@ -111,6 +119,10 @@ const patientSchema = new Schema<IPatient>(
       vistoDaId: { type: String },
     },
     categoriaPrivata: { type: String, enum: ['diagnostica', 'prelievi', 'assistenza_domiciliare', 'trasporto', 'visite_mediche', 'riabilitazione', 'intermediazione_badanti'] },
+    cafAttivo: { type: Boolean, default: false, index: true },
+    cafDa: { type: Date },
+    cafImporto: { type: Number, min: 0 },
+    cafFatture: [{ type: Schema.Types.ObjectId, ref: 'DocumentoFatturazione' }],
     alertPaiVisto: {
       vistoIl: { type: Date },
       vistoDa: { type: String },

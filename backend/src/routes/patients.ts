@@ -16,6 +16,7 @@ import SchedaServizio from '../models/SchedaServizio';
 import Attivita from '../models/Attivita';
 import PatientDocument from '../models/PatientDocument';
 import BadanteIntermediazione from '../models/BadanteIntermediazione';
+import { generaNumero } from './badantiIntermediazione';
 
 const router = Router();
 
@@ -582,6 +583,97 @@ router.get('/:id/percorso', auditLog('patients', 'READ', req => req.params.id), 
     return res.json({ paziente, richieste, schedeServizio, preventivi, fatture, contratti, incarichi, firme, attivita, allegati, esigenze });
   } catch (error) {
     return res.status(500).json({ message: 'Errore caricamento percorso pratica', error });
+  }
+});
+
+// ═══ CAF SANITARIO (intermediazione badanti) — sul PAZIENTE ═══════════════════
+// Il contratto CCNL con la badante lo stipula la famiglia fuori dal gestionale:
+// qui si spunta che è stato fatto, con quota mensile modificabile. Le fatture
+// CAF mensili usano la serie intermediazione FATT-CF come le fatture gestione.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// PATCH /api/patients/:id/caf { attivo, importo } — spunta/sospende il CAF
+router.patch('/:id/caf', authorizeRole('admin', 'coordinator', 'direttore'), auditLog('patients', 'UPDATE', req => req.params.id), async (req: Request, res: Response) => {
+  try {
+    const patient = await Patient.findById(req.params.id);
+    if (!patient) return res.status(404).json({ message: 'Paziente non trovato' });
+    if (req.body?.importo !== undefined) {
+      const imp = Number(req.body.importo);
+      if (!Number.isFinite(imp) || imp < 0 || imp > 100000) {
+        return res.status(400).json({ message: 'Importo CAF non valido' });
+      }
+      patient.cafImporto = Math.round(imp * 100) / 100;
+    }
+    if (req.body?.attivo !== undefined) {
+      const attivo = !!req.body.attivo;
+      patient.cafAttivo = attivo;
+      patient.cafDa = attivo ? new Date() : undefined;
+      if (attivo && patient.cafImporto === undefined) {
+        const esigenza = await BadanteIntermediazione.findOne({ patient: patient._id, gestioneAmministrativa: { $gt: 0 } }).select('gestioneAmministrativa').lean();
+        patient.cafImporto = esigenza?.gestioneAmministrativa || 0;
+      }
+    }
+    await patient.save();
+    return res.json({ id: patient._id, cafAttivo: patient.cafAttivo, cafDa: patient.cafDa, cafImporto: patient.cafImporto });
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore aggiornamento CAF', error: error.message });
+  }
+});
+
+// POST /api/patients/:id/caf/fattura { meseRiferimento: 'YYYY-MM' } — fattura CAF del mese
+router.post('/:id/caf/fattura', authorizeRole('admin', 'coordinator', 'direttore'), auditLog('patients', 'CREATE', req => req.params.id), async (req: Request, res: Response) => {
+  try {
+    const patient = await Patient.findById(req.params.id);
+    if (!patient) return res.status(404).json({ message: 'Paziente non trovato' });
+    const quota = Number(patient.cafImporto) || 0;
+    if (quota <= 0) return res.status(400).json({ message: 'Nessun importo CAF configurato' });
+
+    const { meseRiferimento } = req.body || {};
+    if (!/^\d{4}-\d{2}$/.test(String(meseRiferimento || ''))) {
+      return res.status(400).json({ message: 'Mese di riferimento obbligatorio (YYYY-MM)' });
+    }
+    const [y, m] = String(meseRiferimento).split('-').map(Number);
+    const dataRif = new Date(y, m - 1, 1);
+    const label = `${String(m).padStart(2, '0')}/${y}`;
+
+    // Anti-doppione: non emettere due fatture CAF per lo stesso mese
+    const esistente = await DocumentoFatturazione.findOne({
+      _id: { $in: patient.cafFatture || [] },
+      dataPrestazione: { $gte: dataRif, $lt: new Date(y, m, 1) },
+    }).select('numero').lean();
+    if (esistente) {
+      return res.status(409).json({ message: `Fattura CAF già emessa per ${label}: ${(esistente as any).numero}` });
+    }
+
+    const lordo = Math.round(quota * 1.22 * 100) / 100;
+    const numero = await generaNumero('fattura');
+    const user = (req as any).user;
+    const fattura = await DocumentoFatturazione.create({
+      numero,
+      tipo: 'fattura',
+      patient: patient._id,
+      riferimentoTipo: 'badante',
+      riferimentoId: patient._id,
+      prestazioni: [{
+        descrizione: `CAF sanitario — gestione amministrativa intermediazione + IVA 22% — mese ${label}`,
+        quantita: 1,
+        prezzoUnitario: lordo,
+        importo: lordo,
+      }],
+      totale: lordo,
+      data: new Date(),
+      dataPrestazione: dataRif,
+      stato: 'emesso',
+      creatoDa: user?.name || user?.email || 'Sistema',
+      firma: { token: '', firmato: false },
+    });
+    patient.cafFatture = patient.cafFatture || [];
+    patient.cafFatture.push(fattura._id as Types.ObjectId);
+    await patient.save();
+    const popolata = await DocumentoFatturazione.findById(fattura._id).populate('patient', 'firstName lastName codiceFiscale address email');
+    return res.status(201).json({ fattura: popolata });
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore generazione fattura CAF', error: error.message });
   }
 });
 

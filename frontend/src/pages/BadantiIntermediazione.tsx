@@ -12,6 +12,9 @@ interface Patient {
   codiceFiscale?: string;
   email?: string;
   categoriaPrivata?: 'diagnostica' | 'prelievi' | 'assistenza_domiciliare' | 'trasporto' | 'visite_mediche' | 'riabilitazione' | 'intermediazione_badanti';
+  cafAttivo?: boolean;
+  cafImporto?: number;
+  cafDa?: string;
 }
 
 interface Preventivo {
@@ -736,11 +739,12 @@ export default function BadantiIntermediazione() {
   }
 
   async function toggleCaf(r: Badante) {
-    const attiva = !r.cafAttivo;
+    if (!r.patient) { alert('Nessun paziente collegato a questa richiesta.'); return; }
+    const attiva = !r.patient.cafAttivo;
     let importo: number | undefined;
     if (attiva) {
       if (!confirm('Il contratto CCNL con la badante è stato stipulato? Attivando, il compenso CAF di questo paziente comparirà da esigere ogni fine mese in Amministrazione → CAF sanitario.')) return;
-      const suggerito = Number(r.gestioneAmministrativa) || 0;
+      const suggerito = Number(r.patient.cafImporto ?? r.gestioneAmministrativa) || 0;
       const risposta = window.prompt('Quota CAF mensile netta (senza IVA) — modificabile in seguito:', suggerito ? String(suggerito) : '');
       if (risposta === null) return;
       const v = Number(String(risposta).replace(',', '.'));
@@ -749,7 +753,7 @@ export default function BadantiIntermediazione() {
     }
     try {
       setSaving(true);
-      await api.patch(`/badanti-intermediazione/${r._id}/caf`, { attivo: attiva, ...(importo !== undefined ? { importo } : {}) });
+      await api.patch(`/patients/${r.patient._id}/caf`, { attivo: attiva, ...(importo !== undefined ? { importo } : {}) });
       await caricaDati();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore aggiornamento CAF');
@@ -1244,13 +1248,13 @@ export default function BadantiIntermediazione() {
                             </>
                           )}
                           {isGestione && r.stato !== 'annullata' && (
-                            <span title={r.cafAttivo ? 'CAF mensile attivo: il compenso compare in Amministrazione → CAF sanitario ogni fine mese. Clicca per sospendere.' : 'Spunta quando il contratto CCNL con la badante è stato stipulato (fatto fuori dal gestionale)'}>
+                            <span title={r.patient?.cafAttivo ? `CAF mensile attivo (€ ${Number(r.patient?.cafImporto || r.gestioneAmministrativa || 0).toFixed(2)}/mese): il compenso compare in Amministrazione → CAF sanitario ogni fine mese. Clicca per sospendere.` : 'Spunta quando il contratto CCNL con la badante è stato stipulato (fatto fuori dal gestionale)'}>
                               <Button
                                 size="sm"
-                                variant={r.cafAttivo ? 'primary' : 'secondary'}
+                                variant={r.patient?.cafAttivo ? 'primary' : 'secondary'}
                                 onClick={() => toggleCaf(r)}
                               >
-                                {r.cafAttivo ? '✓ CAF attivo' : '☑ Attiva CAF'}
+                                {r.patient?.cafAttivo ? '✓ CAF attivo' : '☑ Attiva CAF'}
                               </Button>
                             </span>
                           )}

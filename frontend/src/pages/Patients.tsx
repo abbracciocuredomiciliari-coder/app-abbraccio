@@ -988,11 +988,11 @@ function Patients() {
     setPercorsoData(null);
   };
 
-  const toggleCafEsigenza = async (e: any, patient: Patient) => {
-    const attiva = !e.cafAttivo;
+  const toggleCafPaziente = async (paziente: any, importoSuggerito: number, patient: Patient) => {
+    const attiva = !paziente?.cafAttivo;
     let importo: number | undefined;
     if (attiva) {
-      const sug = Number(e.cafImporto ?? e.gestioneAmministrativa) || 0;
+      const sug = Number(paziente?.cafImporto ?? importoSuggerito) || 0;
       const resp = window.prompt('Quota CAF mensile netta (senza IVA) — modificabile in seguito:', sug ? String(sug) : '');
       if (resp === null) return;
       const v = Number(String(resp).replace(',', '.'));
@@ -1000,7 +1000,7 @@ function Patients() {
       importo = v;
     }
     try {
-      await api.patch(`/badanti-intermediazione/${e._id}/caf`, { attivo: attiva, ...(importo !== undefined ? { importo } : {}) });
+      await api.patch(`/patients/${paziente?._id || patient._id}/caf`, { attivo: attiva, ...(importo !== undefined ? { importo } : {}) });
       await apriPercorso(patient);
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore aggiornamento CAF');
@@ -2384,8 +2384,25 @@ function Patients() {
               const nRich = (d.richieste?.length || 0) + (d.schedeServizio?.length || 0);
               const STATO_ESIGENZA: Record<string, string> = { aperta: 'Aperta', preventivo_emesso: 'Preventivo emesso', accettata: 'Accettata', fatturata: 'Fatturata', annullata: 'Annullata' };
               if (isConsulenza || percorsoPatient.categoriaPrivata === 'intermediazione_badanti') {
+                const cafSuggerito = Math.max(0, ...(d.esigenze || []).map((e: any) => Number(e.gestioneAmministrativa) || 0));
                 return (
                   <>
+                    <div className={`tw-mb-3 tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-p-3 tw-rounded-lg tw-border ${d.paziente?.cafAttivo ? 'tw-border-emerald-300 tw-bg-emerald-50' : 'tw-border-brand-200 tw-bg-brand-50'}`}>
+                      <span className="tw-font-semibold tw-text-slate-800">CAF sanitario</span>
+                      <span className="tw-text-xs tw-text-slate-500">
+                        {d.paziente?.cafAttivo
+                          ? `attivo dal ${formatDate(d.paziente.cafDa)} · € ${Number(d.paziente.cafImporto || 0).toFixed(2)}/mese + IVA — clicca per sospendere`
+                          : 'spunta quando la famiglia ha stipulato il contratto CCNL con la badante'}
+                      </span>
+                      <span className="tw-ml-auto">
+                        <button
+                          onClick={() => toggleCafPaziente(d.paziente, cafSuggerito, percorsoPatient)}
+                          className={`tw-text-xs tw-px-2.5 tw-py-1.5 tw-rounded-md tw-border tw-cursor-pointer ${d.paziente?.cafAttivo ? 'tw-bg-emerald-600 tw-text-white tw-border-emerald-600' : 'tw-bg-brand-700 tw-text-white tw-border-brand-700 hover:tw-bg-brand-800'}`}
+                        >
+                          {d.paziente?.cafAttivo ? '✓ CAF attivo' : '☑ Attiva CAF'}
+                        </button>
+                      </span>
+                    </div>
                     {fase(1, 'Esigenza', (d.esigenze?.length || 0) + nRich, ((d.esigenze?.length || 0) + nRich) ? 'fatto' : 'vuoto',
                       ((d.esigenze?.length || 0) + nRich) > 0 && (
                         <>
@@ -2394,15 +2411,7 @@ function Patients() {
                               <span className="tw-font-semibold">{e.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario non convivente'} — livello {e.livello}</span>
                               {e.oreSettimanali ? <span className="tw-text-slate-500 tw-ml-2">{e.oreSettimanali}h/sett</span> : null}
                               <span className={`tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded ${e.stato === 'annullata' ? 'tw-bg-red-100 tw-text-red-700' : e.stato === 'fatturata' ? 'tw-bg-emerald-100 tw-text-emerald-700' : 'tw-bg-slate-100 tw-text-slate-600'}`}>{STATO_ESIGENZA[e.stato] || e.stato}</span>
-                              {e.stato !== 'annullata' && (
-                                <button
-                                  onClick={() => toggleCafEsigenza(e, percorsoPatient)}
-                                  title={e.cafAttivo ? 'CAF mensile attivo — clicca per sospendere' : 'Spunta quando il contratto CCNL con la badante è stato stipulato'}
-                                  className={`tw-ml-2 tw-text-xs tw-px-2 tw-py-0.5 tw-rounded tw-border tw-cursor-pointer ${e.cafAttivo ? 'tw-bg-emerald-600 tw-text-white tw-border-emerald-600' : 'tw-bg-white tw-text-slate-600 tw-border-slate-300 hover:tw-bg-slate-50'}`}
-                                >
-                                  {e.cafAttivo ? '✓ CAF attivo' : '☑ Attiva CAF'}
-                                </button>
-                              )}
+
                               {(e.costoMensile != null || e.gestioneAmministrativa != null) && (
                                 <div className="tw-text-xs tw-text-slate-500 tw-mt-0.5">
                                   Costo lavoratore: € {Number(e.costoMensile || 0).toFixed(2)}/mese · Compenso Abbraccio: € {Number(e.gestioneAmministrativa || 0).toFixed(2)}

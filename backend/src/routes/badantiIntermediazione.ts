@@ -110,7 +110,7 @@ const RUOLI_GESTIONE = ['admin', 'coordinator', 'direttore'];
 // ─── Numerazione progressiva per preventivi/fatture ────────────────────────────
 // Le fatture della Intermediazioni usano una serie dedicata FATT-CF con
 // progressivo autonomo, distaccato dalla fatturazione dei pazienti privati.
-async function generaNumero(tipo: 'preventivo' | 'fattura'): Promise<string> {
+export async function generaNumero(tipo: 'preventivo' | 'fattura'): Promise<string> {
   const anno = new Date().getFullYear();
   const prefisso = tipo === 'preventivo' ? 'PREV-CF' : 'FATT-CF';
   const base = `${prefisso}-${anno}-`;
@@ -154,7 +154,7 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
     const filtro: any = {};
     if (patient) filtro.patient = patient;
     const richieste = await BadanteIntermediazione.find(filtro)
-      .populate('patient', 'firstName lastName codiceFiscale email tipoGestione')
+      .populate('patient', 'firstName lastName codiceFiscale email tipoGestione cafAttivo cafImporto cafDa')
       .populate('preventivoId', 'numero stato totale totaleMensileStimato')
       .populate('contrattoId', 'stato email dataFirma allegatoFileName token nome accettato pagato')
       .populate('fatturaId', 'numero stato totale')
@@ -396,9 +396,8 @@ router.get('/archivio/gdpr', authenticateToken, authorizeRole(...RUOLI_GESTIONE)
 
 // GET /api/badanti-intermediazione/:id — dettaglio
 // GET /api/badanti-intermediazione/caf/promemoria?mese=YYYY-MM — promemoria
-// mensile CAF sanitario: solo i contratti con CAF attivato (spuntato dopo la
-// stipula del contratto badante), da esigere ogni fine mese. Restituisce anche
-// i candidati da attivare (contratto fatto, CAF non ancora spuntato).
+// mensile CAF sanitario sul PAZIENTE (spunta "contratto CCNL stipulato",
+// fatto fuori dal gestionale). Restituisce anche i pazienti candidati.
 router.get('/caf/promemoria', authenticateToken, authorizeRole(...RUOLI_GESTIONE), async (req: Request, res: Response) => {
   try {
     const mese = /^\d{4}-\d{2}$/.test(String(req.query.mese || ''))
@@ -408,47 +407,75 @@ router.get('/caf/promemoria', authenticateToken, authorizeRole(...RUOLI_GESTIONE
     const inizioMese = new Date(y, m - 1, 1);
     const fineMese = new Date(y, m, 1);
 
-    const richieste = await BadanteIntermediazione.find({
-      stato: { $ne: 'annullata' },
-      $or: [{ gestioneAmministrativa: { $gt: 0 } }, { cafAttivo: true }],
-    })
-      .populate('patient', 'firstName lastName email contactPhone tipoGestione')
+    // Esigenze intermediazione: fonte dell'importo suggerito e retrocompatibilità
+    const esigenze = await BadanteIntermediazione.find({ stato: { $ne: 'annullata' } })
+      .populate('patient', 'firstName lastName email contactPhone tipoGestione cafAttivo')
       .populate({ path: 'fattureGestione', select: 'numero stato totale dataPrestazione pagamento' })
-      .sort({ createdAt: -1 })
+      .lean();
+    const gestPerPaziente = new Map<string, number>();
+    for (const e of esigenze as any[]) {
+      const pid = String(e.patient?._id || e.patient);
+      const ga = Number(e.gestioneAmministrativa) || 0;
+      if (ga > 0 && (!gestPerPaziente.has(pid) || ga > (gestPerPaziente.get(pid) || 0))) gestPerPaziente.set(pid, ga);
+    }
+
+    const sint = (paziente: any, netto: number, extra: any = {}) => ({
+      tipo: 'paziente',
+      paziente: paziente ? { id: paziente._id, nome: `${paziente.firstName || ''} ${paziente.lastName || ''}`.trim(), email: paziente.email, telefono: paziente.contactPhone } : null,
+      cafNetto: netto,
+      cafLordo: Math.round(netto * 1.22 * 100) / 100,
+      ...extra,
+    });
+
+    // ── CAF attivi sul paziente ──
+    const attivi = await Patient.find({ cafAttivo: true, tipoGestione: 'consulenza' })
+      .populate({ path: 'cafFatture', select: 'numero stato totale dataPrestazione pagamento' })
+      .select('firstName lastName email contactPhone cafAttivo cafDa cafImporto cafFatture')
       .lean();
 
-    const sint = (r: any) => {
-      const netto = Number(r.cafImporto ?? r.gestioneAmministrativa) || 0;
-      return {
-        id: r._id,
-        paziente: r.patient ? { id: r.patient._id, nome: `${r.patient.firstName || ''} ${r.patient.lastName || ''}`.trim(), email: r.patient.email, telefono: r.patient.contactPhone } : null,
-        contrattoTipo: r.contrattoTipo,
-        livello: r.livello,
-        stato: r.stato,
-        cafNetto: netto,
-        cafLordo: Math.round(netto * 1.22 * 100) / 100,
-        cafAttivo: !!r.cafAttivo,
-        cafDa: r.cafDa || null,
-      };
-    };
-
-    // CAF attivi: compenso da esigere ogni fine mese a partire da cafDa
-    const righe = richieste
-      .filter((r: any) => r.cafAttivo && (!r.cafDa || r.cafDa < fineMese))
-      .map((r: any) => {
-        const fattura = (r.fattureGestione || []).find((f: any) =>
+    const righe = attivi
+      .filter((p: any) => !p.cafDa || p.cafDa < fineMese)
+      .map((p: any) => {
+        const fattura = (p.cafFatture || []).find((f: any) =>
           f.dataPrestazione && f.dataPrestazione >= inizioMese && f.dataPrestazione < fineMese);
-        return {
-          ...sint(r),
+        return sint(p, Number(p.cafImporto) || gestPerPaziente.get(String(p._id)) || 0, {
+          id: p._id,
+          cafAttivo: true,
+          cafDa: p.cafDa,
           fattura: fattura ? { id: fattura._id, numero: fattura.numero, stato: fattura.stato, totale: fattura.totale, pagamento: fattura.pagamento } : null,
-        };
+        });
       });
 
-    // Candidati: CAF non ancora attivato — la spunta è manuale perché il
-    // contratto CCNL con la badante viene fatto fuori dal gestionale
-    const daAttivare = richieste
-      .filter((r: any) => !r.cafAttivo)
-      .map(sint);
+    // ── Retrocompatibilità: esigenze con CAF attivato prima dello spostamento
+    //    sul paziente — restano visibili finché il paziente non è attivo lui stesso
+    const attiviIds = new Set(attivi.map((p: any) => String(p._id)));
+    for (const e of esigenze as any[]) {
+      if (!e.cafAttivo || !e.patient || attiviIds.has(String(e.patient._id))) continue;
+      if (e.cafDa && e.cafDa >= fineMese) continue;
+      const fattura = (e.fattureGestione || []).find((f: any) =>
+        f.dataPrestazione && f.dataPrestazione >= inizioMese && f.dataPrestazione < fineMese);
+      righe.push({
+        ...sint(e.patient, Number(e.cafImporto ?? e.gestioneAmministrativa) || 0, {
+          id: e._id,
+          tipo: 'esigenza',
+          cafAttivo: true,
+          cafDa: e.cafDa,
+          fattura: fattura ? { id: fattura._id, numero: fattura.numero, stato: fattura.stato, totale: fattura.totale, pagamento: fattura.pagamento } : null,
+        }),
+      });
+    }
+
+    // ── Candidati: pazienti consulenza con movimenti intermediazione, CAF non attivo ──
+    const pazIds = new Set<string>();
+    for (const e of esigenze as any[]) { if (e.patient?._id) pazIds.add(String(e.patient._id)); }
+    const contratti = await ContrattoPaziente.find({}).select('patient').lean();
+    for (const c of contratti as any[]) { if (c.patient) pazIds.add(String(c.patient)); }
+    const candidati = await Patient.find({
+      _id: { $in: [...pazIds] },
+      tipoGestione: 'consulenza',
+      cafAttivo: { $ne: true },
+    }).select('firstName lastName email contactPhone').lean();
+    const daAttivare = candidati.map((p: any) => sint(p, gestPerPaziente.get(String(p._id)) || 0, { id: p._id, cafAttivo: false }));
 
     return res.json({ mese, righe, daAttivare });
   } catch (error: any) {
