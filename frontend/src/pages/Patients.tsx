@@ -2327,15 +2327,23 @@ function Patients() {
                 if (doc.tipo === 'fattura' && doc.pagamento?.stato === 'parziale') return <span className="tw-text-amber-600 tw-font-semibold">Parziale</span>;
                 return <span className="tw-text-slate-500">Emesso</span>;
               };
-              const fase = (num: number, titolo: string, count: number, stato: 'fatto' | 'corso' | 'vuoto', corpo: ReactNode) => (
+              const fase = (num: number, titolo: string, count: number, stato: 'fatto' | 'corso' | 'vuoto', corpo: ReactNode, azione?: ReactNode) => (
                 <div className="tw-mb-3">
                   <div className={`tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-t-lg tw-border ${stato === 'fatto' ? 'tw-bg-emerald-50 tw-border-emerald-200' : stato === 'corso' ? 'tw-bg-amber-50 tw-border-amber-200' : 'tw-bg-slate-50 tw-border-slate-200'}`}>
                     <span className={`tw-w-6 tw-h-6 tw-rounded-full tw-flex tw-items-center tw-justify-center tw-text-xs tw-font-bold ${stato === 'fatto' ? 'tw-bg-emerald-600 tw-text-white' : stato === 'corso' ? 'tw-bg-amber-500 tw-text-white' : 'tw-bg-slate-300 tw-text-slate-600'}`}>{num}</span>
                     <span className="tw-font-semibold tw-text-slate-800">{titolo}</span>
-                    <span className="tw-ml-auto tw-text-xs tw-text-slate-500">{count > 0 ? `${count} elemento${count > 1 ? 'i' : ''}` : '—'}</span>
+                    <span className="tw-ml-auto tw-flex tw-items-center tw-gap-2">
+                      {azione}
+                      <span className="tw-text-xs tw-text-slate-500">{count > 0 ? `${count} elemento${count > 1 ? 'i' : ''}` : '—'}</span>
+                    </span>
                   </div>
                   {corpo && <div className="tw-border tw-border-t-0 tw-border-slate-200 tw-rounded-b-lg tw-p-2 tw-bg-white">{corpo}</div>}
                 </div>
+              );
+              const btnFase = (label: string, onClick: () => void) => (
+                <button type="button" onClick={onClick} className="tw-text-xs tw-px-2 tw-py-1 tw-rounded-md tw-bg-brand-700 tw-text-white hover:tw-bg-brand-800">
+                  {label}
+                </button>
               );
               const rigaDoc = (doc: any) => (
                 <div key={doc._id} className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-py-1.5 tw-px-2 tw-border-b tw-border-slate-100 last:tw-border-0 tw-text-sm">
@@ -2368,7 +2376,8 @@ function Patients() {
                     </>
                   ))}
                   {fase(2, 'Preventivo', d.preventivi?.length || 0, d.preventivi?.some((p: any) => p.accettazione?.accettato) ? 'fatto' : d.preventivi?.length ? 'corso' : 'vuoto',
-                    d.preventivi?.length > 0 && d.preventivi.map(rigaDoc))}
+                    d.preventivi?.length > 0 && d.preventivi.map(rigaDoc),
+                    btnFase('+ Preventivo', () => { closePercorso(); apriPreventivoRapido(percorsoPatient); }))}
                   {fase(3, 'Incarico', (d.contratti?.length || 0) + (d.incarichi?.length || 0), (d.contratti?.length || d.incarichi?.length) ? 'fatto' : 'vuoto',
                     (d.contratti?.length || d.incarichi?.length) > 0 && (
                       <>
@@ -2387,7 +2396,8 @@ function Patients() {
                           </div>
                         ))}
                       </>
-                    ))}
+                    ),
+                    btnFase('+ Contratto', () => { closePercorso(); apriContrattoModal(percorsoPatient); }))}
                   {fase(4, 'Firme', d.firme?.length || 0, d.firme?.length ? 'fatto' : 'vuoto',
                     d.firme?.length > 0 && d.firme.map((f: any, i: number) => (
                       <div key={i} className="tw-py-1.5 tw-px-2 tw-text-sm tw-border-b tw-border-slate-100 last:tw-border-0">
@@ -2396,9 +2406,11 @@ function Patients() {
                         {f.revocato ? <span className="tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded tw-bg-red-100 tw-text-red-700">revocato</span>
                           : <span className="tw-ml-2 tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded tw-bg-emerald-100 tw-text-emerald-700">firmato</span>}
                       </div>
-                    )))}
+                    )),
+                    btnFase('✉ Consenso GDPR', () => { closePercorso(); inviaConsensoEmail(percorsoPatient); }))}
                   {fase(5, 'Fattura', d.fatture?.length || 0, d.fatture?.some((f: any) => f.pagamento?.stato === 'saldato') ? 'fatto' : d.fatture?.length ? 'corso' : 'vuoto',
-                    d.fatture?.length > 0 && d.fatture.map(rigaDoc))}
+                    d.fatture?.length > 0 && d.fatture.map(rigaDoc),
+                    btnFase('→ Fatturazione', () => { closePercorso(); navigate(`/gestione-fatturazione?paziente=${percorsoPatient._id}`); }))}
 
                   {(d.attivita?.length > 0 || d.allegati?.length > 0) && (
                     <div className="tw-mt-4 tw-grid tw-grid-cols-1 md:tw-grid-cols-2 tw-gap-3">
@@ -2431,6 +2443,24 @@ function Patients() {
                       className="tw-bg-brand-700 tw-text-white tw-text-sm tw-px-3 tw-py-2 tw-rounded-lg"
                     >
                       + Preventivo
+                    </button>
+                    <button
+                      onClick={() => { closePercorso(); apriContrattoModal(percorsoPatient); }}
+                      className="tw-bg-slate-700 tw-text-white tw-text-sm tw-px-3 tw-py-2 tw-rounded-lg"
+                    >
+                      + Contratto
+                    </button>
+                    <button
+                      onClick={() => { closePercorso(); openDocumentsModal(percorsoPatient); }}
+                      className="tw-bg-indigo-600 tw-text-white tw-text-sm tw-px-3 tw-py-2 tw-rounded-lg"
+                    >
+                      Documenti
+                    </button>
+                    <button
+                      onClick={() => { closePercorso(); setAttivitaPatient(percorsoPatient); }}
+                      className="tw-bg-teal-600 tw-text-white tw-text-sm tw-px-3 tw-py-2 tw-rounded-lg"
+                    >
+                      + Attività
                     </button>
                     <button
                       onClick={() => { closePercorso(); navigate(`/ricerca?paziente=${percorsoPatient._id}`); }}
