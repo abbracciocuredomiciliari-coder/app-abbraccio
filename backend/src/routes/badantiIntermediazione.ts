@@ -437,7 +437,7 @@ router.get('/caf/promemoria', authenticateToken, authorizeRole(...RUOLI_GESTIONE
       .filter((p: any) => !p.cafDa || p.cafDa < fineMese)
       .map((p: any) => {
         const fattura = (p.cafFatture || []).find((f: any) =>
-          f.dataPrestazione && f.dataPrestazione >= inizioMese && f.dataPrestazione < fineMese);
+          f.stato !== 'annullato' && f.dataPrestazione && f.dataPrestazione >= inizioMese && f.dataPrestazione < fineMese);
         return sint(p, Number(p.cafImporto) || gestPerPaziente.get(String(p._id)) || 0, {
           id: p._id,
           cafAttivo: true,
@@ -453,7 +453,7 @@ router.get('/caf/promemoria', authenticateToken, authorizeRole(...RUOLI_GESTIONE
       if (!e.cafAttivo || !e.patient || attiviIds.has(String(e.patient._id))) continue;
       if (e.cafDa && e.cafDa >= fineMese) continue;
       const fattura = (e.fattureGestione || []).find((f: any) =>
-        f.dataPrestazione && f.dataPrestazione >= inizioMese && f.dataPrestazione < fineMese);
+        f.stato !== 'annullato' && f.dataPrestazione && f.dataPrestazione >= inizioMese && f.dataPrestazione < fineMese);
       righe.push({
         ...sint(e.patient, Number(e.cafImporto ?? e.gestioneAmministrativa) || 0, {
           id: e._id,

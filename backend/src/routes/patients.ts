@@ -637,8 +637,10 @@ router.post('/:id/caf/fattura', authorizeRole('admin', 'coordinator', 'direttore
     const label = `${String(m).padStart(2, '0')}/${y}`;
 
     // Anti-doppione: non emettere due fatture CAF per lo stesso mese
+    // (le annullate non bloccano: la riga torna "da emettere")
     const esistente = await DocumentoFatturazione.findOne({
       _id: { $in: patient.cafFatture || [] },
+      stato: { $ne: 'annullato' },
       dataPrestazione: { $gte: dataRif, $lt: new Date(y, m, 1) },
     }).select('numero').lean();
     if (esistente) {
