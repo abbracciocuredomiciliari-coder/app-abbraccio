@@ -422,13 +422,27 @@ export default function Amministrazione() {
     }
   };
 
-  const toggleCaf = async (id: string, attivo: boolean) => {
+  const toggleCaf = async (id: string, attivo: boolean, importo?: number) => {
     setCafBusy(id);
     try {
-      await api.patch(`/badanti-intermediazione/${id}/caf`, { attivo });
+      await api.patch(`/badanti-intermediazione/${id}/caf`, { attivo, ...(importo !== undefined ? { importo } : {}) });
       await caricaCaf();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore aggiornamento CAF');
+    } finally {
+      setCafBusy(null);
+    }
+  };
+
+  const salvaImportoCaf = async (id: string, valore: string) => {
+    const imp = Number(String(valore).replace(',', '.'));
+    if (!Number.isFinite(imp) || imp < 0) return;
+    setCafBusy(id);
+    try {
+      await api.patch(`/badanti-intermediazione/${id}/caf`, { importo: imp });
+      await caricaCaf();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore aggiornamento importo');
     } finally {
       setCafBusy(null);
     }
@@ -832,7 +846,7 @@ export default function Amministrazione() {
         return (
           <>
             <div className="ab-notice">
-              CAF sanitario (gestione amministrativa intermediazione badanti): si attiva col pulsante «Attiva CAF» dopo che il contratto con la badante è stato stipulato. Da quel momento il compenso compare da esigere ogni fine mese: emetti la fattura e registra l'incasso. Nessuna transazione bancaria viene eseguita da qui.
+              CAF sanitario (gestione amministrativa intermediazione badanti): il contratto CCNL con la badante lo stipula la famiglia fuori dal gestionale. Quando sai che il contratto è stato fatto, spunta «Attiva CAF» sul paziente: da quel momento il compenso compare da esigere ogni fine mese — emetti la fattura e registra l'incasso. L'importo è sempre modificabile. Nessuna transazione bancaria viene eseguita da qui.
             </div>
             <div className="ab-panel">
               <div className="ab-panel-head">
@@ -861,7 +875,7 @@ export default function Amministrazione() {
                       <tr>
                         <th scope="col">Paziente / famiglia</th>
                         <th scope="col">Contratto</th>
-                        <th scope="col" style={{ textAlign: 'right' }}>CAF mensile (IVA incl.)</th>
+                        <th scope="col" style={{ textAlign: 'right' }}>CAF netto / mese</th>
                         <th scope="col">Fattura mese</th>
                         <th scope="col">Incasso</th>
                         <th scope="col">Azioni</th>
@@ -878,7 +892,16 @@ export default function Amministrazione() {
                               {r.paziente?.telefono && <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>{r.paziente.telefono}</div>}
                             </td>
                             <td>{r.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario'} · {r.livello}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 700 }}>{euro(r.cafLordo)}</td>
+                            <td style={{ textAlign: 'right' }}>
+                              <input
+                                type="number" min={0} step="0.01" defaultValue={r.cafNetto}
+                                key={`${r.id}-${r.cafNetto}`}
+                                onBlur={e => { const v = Number(e.target.value.replace(',', '.')); if (Number.isFinite(v) && Math.abs(v - r.cafNetto) > 0.004) salvaImportoCaf(r.id, e.target.value); }}
+                                className="ab-input" style={{ width: 90, textAlign: 'right' }}
+                                title="Quota CAF netta mensile — modificabile"
+                              />
+                              <div style={{ fontSize: '0.7rem', color: 'var(--gray-500)', marginTop: 2 }}>+IVA {euro(r.cafLordo)}</div>
+                            </td>
                             <td>
                               {r.fattura
                                 ? <span className="ab-badge ab-badge--info">{r.fattura.numero}</span>
@@ -919,7 +942,7 @@ export default function Amministrazione() {
             {!cafLoading && cafDaAttivare.length > 0 && (
               <div className="ab-panel" style={{ marginTop: '14px' }}>
                 <div className="ab-panel-head">
-                  <h2 className="ab-h2">Da attivare — contratto stipulato</h2>
+                  <h2 className="ab-h2">Da attivare — contratto CCNL stipulato</h2>
                   <span className="ab-count">{cafDaAttivare.length} in attesa di spunta</span>
                 </div>
                 <div className="ab-table-wrap" role="region" aria-label="CAF da attivare" tabIndex={0}>
@@ -928,7 +951,7 @@ export default function Amministrazione() {
                       <tr>
                         <th scope="col">Paziente / famiglia</th>
                         <th scope="col">Contratto</th>
-                        <th scope="col" style={{ textAlign: 'right' }}>CAF mensile (IVA incl.)</th>
+                        <th scope="col" style={{ textAlign: 'right' }}>CAF netto / mese</th>
                         <th scope="col">Azioni</th>
                       </tr>
                     </thead>
@@ -937,9 +960,25 @@ export default function Amministrazione() {
                         <tr key={r.id}>
                           <td><strong>{r.paziente?.nome || '—'}</strong></td>
                           <td>{r.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario'} · {r.livello}</td>
-                          <td style={{ textAlign: 'right', fontWeight: 700 }}>{euro(r.cafLordo)}</td>
+                          <td style={{ textAlign: 'right' }}>
+                            <input
+                              type="number" min={0} step="0.01" defaultValue={r.cafNetto}
+                              id={`caf-imp-${r.id}`}
+                              className="ab-input" style={{ width: 90, textAlign: 'right' }}
+                              title="Importo CAF mensile netto — precompilato dalla gestione amministrativa, modificabile"
+                            />
+                            <div style={{ fontSize: '0.7rem', color: 'var(--gray-500)', marginTop: 2 }}>+IVA in fattura</div>
+                          </td>
                           <td>
-                            <button className="ab-btn ab-btn--primary" disabled={cafBusy === r.id} onClick={() => toggleCaf(r.id, true)} title="Spunta dopo aver verificato che il contratto badante è stato stipulato — da qui parte il promemoria incasso ogni fine mese">
+                            <button
+                              className="ab-btn ab-btn--primary"
+                              disabled={cafBusy === r.id}
+                              onClick={() => {
+                                const v = Number((document.getElementById(`caf-imp-${r.id}`) as HTMLInputElement)?.value.replace(',', '.') || 0);
+                                toggleCaf(r.id, true, Number.isFinite(v) ? v : undefined);
+                              }}
+                              title="Spunta quando il contratto CCNL con la badante è stato stipulato (fuori dal gestionale) — da qui parte il promemoria incasso ogni fine mese"
+                            >
                               {cafBusy === r.id ? '…' : '☑ Attiva CAF'}
                             </button>
                           </td>

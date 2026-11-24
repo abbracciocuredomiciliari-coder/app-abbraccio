@@ -737,10 +737,19 @@ export default function BadantiIntermediazione() {
 
   async function toggleCaf(r: Badante) {
     const attiva = !r.cafAttivo;
-    if (attiva && !confirm('Attivare il promemoria CAF mensile? Usalo solo dopo che il contratto con la badante è stato stipulato.')) return;
+    let importo: number | undefined;
+    if (attiva) {
+      if (!confirm('Il contratto CCNL con la badante è stato stipulato? Attivando, il compenso CAF di questo paziente comparirà da esigere ogni fine mese in Amministrazione → CAF sanitario.')) return;
+      const suggerito = Number(r.gestioneAmministrativa) || 0;
+      const risposta = window.prompt('Quota CAF mensile netta (senza IVA) — modificabile in seguito:', suggerito ? String(suggerito) : '');
+      if (risposta === null) return;
+      const v = Number(String(risposta).replace(',', '.'));
+      if (!Number.isFinite(v) || v < 0) { alert('Importo non valido'); return; }
+      importo = v;
+    }
     try {
       setSaving(true);
-      await api.patch(`/badanti-intermediazione/${r._id}/caf`, { attivo: attiva });
+      await api.patch(`/badanti-intermediazione/${r._id}/caf`, { attivo: attiva, ...(importo !== undefined ? { importo } : {}) });
       await caricaDati();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore aggiornamento CAF');
@@ -1234,8 +1243,8 @@ export default function BadantiIntermediazione() {
                               )}
                             </>
                           )}
-                          {isGestione && r.contrattoId && Number(r.gestioneAmministrativa) > 0 && (
-                            <span title={r.cafAttivo ? 'CAF mensile attivo: il compenso compare in Amministrazione → CAF sanitario ogni fine mese. Clicca per sospendere.' : 'Attiva il promemoria incasso CAF mensile — solo dopo la stipula del contratto badante'}>
+                          {isGestione && r.stato !== 'annullata' && (
+                            <span title={r.cafAttivo ? 'CAF mensile attivo: il compenso compare in Amministrazione → CAF sanitario ogni fine mese. Clicca per sospendere.' : 'Spunta quando il contratto CCNL con la badante è stato stipulato (fatto fuori dal gestionale)'}>
                               <Button
                                 size="sm"
                                 variant={r.cafAttivo ? 'primary' : 'secondary'}
