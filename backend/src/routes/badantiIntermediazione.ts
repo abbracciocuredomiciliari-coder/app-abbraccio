@@ -465,19 +465,7 @@ router.get('/caf/promemoria', authenticateToken, authorizeRole(...RUOLI_GESTIONE
       });
     }
 
-    // ── Candidati: pazienti consulenza con movimenti intermediazione, CAF non attivo ──
-    const pazIds = new Set<string>();
-    for (const e of esigenze as any[]) { if (e.patient?._id) pazIds.add(String(e.patient._id)); }
-    const contratti = await ContrattoPaziente.find({}).select('patient').lean();
-    for (const c of contratti as any[]) { if (c.patient) pazIds.add(String(c.patient)); }
-    const candidati = await Patient.find({
-      _id: { $in: [...pazIds] },
-      tipoGestione: 'consulenza',
-      cafAttivo: { $ne: true },
-    }).select('firstName lastName email contactPhone').lean();
-    const daAttivare = candidati.map((p: any) => sint(p, gestPerPaziente.get(String(p._id)) || 0, { id: p._id, cafAttivo: false }));
-
-    return res.json({ mese, righe, daAttivare });
+    return res.json({ mese, righe });
   } catch (error: any) {
     return res.status(500).json({ message: 'Errore nel caricamento del promemoria CAF', error: error.message });
   }

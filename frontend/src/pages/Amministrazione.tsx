@@ -98,7 +98,6 @@ export default function Amministrazione() {
   const [controlli, setControlli] = useState<any | null>(null);
   const [cafMese, setCafMese] = useState(() => new Date().toISOString().slice(0, 7));
   const [cafRighe, setCafRighe] = useState<any[] | null>(null);
-  const [cafDaAttivare, setCafDaAttivare] = useState<any[]>([]);
   const [cafLoading, setCafLoading] = useState(false);
   const [cafBusy, setCafBusy] = useState<string | null>(null);
   // ── Dettaglio laterale documento ──
@@ -387,7 +386,6 @@ export default function Amministrazione() {
     try {
       const { data } = await api.get('/badanti-intermediazione/caf/promemoria', { params: { mese: cafMese } });
       setCafRighe(data.righe || []);
-      setCafDaAttivare(data.daAttivare || []);
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore caricamento promemoria CAF');
     } finally {
@@ -869,7 +867,7 @@ export default function Amministrazione() {
               )}
               {cafLoading && <p className="ab-empty">Caricamento…</p>}
               {!cafLoading && cafRighe && cafRighe.length === 0 && (
-                <p className="ab-empty">Nessun CAF attivo. Si attiva dopo la stipula del contratto badante dalla lista «Da attivare» qui sotto.</p>
+                <p className="ab-empty">Nessun CAF attivo. Si attiva dal Percorso del paziente (fascia «CAF sanitario») quando il contratto CCNL con la badante risulta stipulato.</p>
               )}
               {!cafLoading && cafRighe && cafRighe.length > 0 && (
                 <div className="ab-table-wrap" role="region" aria-label="Promemoria CAF" tabIndex={0}>
@@ -942,56 +940,6 @@ export default function Amministrazione() {
                 </div>
               )}
             </div>
-            {!cafLoading && cafDaAttivare.length > 0 && (
-              <div className="ab-panel" style={{ marginTop: '14px' }}>
-                <div className="ab-panel-head">
-                  <h2 className="ab-h2">Da attivare — contratto CCNL stipulato</h2>
-                  <span className="ab-count">{cafDaAttivare.length} in attesa di spunta</span>
-                </div>
-                <div className="ab-table-wrap" role="region" aria-label="CAF da attivare" tabIndex={0}>
-                  <table className="ab-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Paziente / famiglia</th>
-                        <th scope="col">Contratto</th>
-                        <th scope="col" style={{ textAlign: 'right' }}>CAF netto / mese</th>
-                        <th scope="col">Azioni</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {cafDaAttivare.map(r => (
-                        <tr key={r.id}>
-                          <td><strong>{r.paziente?.nome || '—'}</strong></td>
-                          <td>{r.contrattoTipo ? `${r.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario'} · ${r.livello}` : '—'}</td>
-                          <td style={{ textAlign: 'right' }}>
-                            <input
-                              type="number" min={0} step="0.01" defaultValue={r.cafNetto}
-                              id={`caf-imp-${r.id}`}
-                              className="ab-input" style={{ width: 90, textAlign: 'right' }}
-                              title="Importo CAF mensile netto — precompilato dalla gestione amministrativa, modificabile"
-                            />
-                            <div style={{ fontSize: '0.7rem', color: 'var(--gray-500)', marginTop: 2 }}>+IVA in fattura</div>
-                          </td>
-                          <td>
-                            <button
-                              className="ab-btn ab-btn--primary"
-                              disabled={cafBusy === r.id}
-                              onClick={() => {
-                                const v = Number((document.getElementById(`caf-imp-${r.id}`) as HTMLInputElement)?.value.replace(',', '.') || 0);
-                                toggleCaf(r, true, Number.isFinite(v) ? v : undefined);
-                              }}
-                              title="Spunta quando il contratto CCNL con la badante è stato stipulato (fuori dal gestionale) — da qui parte il promemoria incasso ogni fine mese"
-                            >
-                              {cafBusy === r.id ? '…' : '☑ Attiva CAF'}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
           </>
         );
       }
