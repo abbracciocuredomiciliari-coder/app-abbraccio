@@ -3,10 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api/api';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// PROMEMORIA CONSEGNE — alert visibile su tutto il gestionale.
-// 1) Banner "oggi da fare": lavorazioni con scadenza/controllo entro oggi.
-// 2) Alert a orario: se la consegna ha orarioPromemoria (es. riunione 15:00,
-//    persona da chiamare), all'ora indicata appare un avviso evidente.
+// PROMEMORIA CONSEGNE — un solo alert a orario su tutto il gestionale.
+// Se la consegna ha orarioPromemoria (es. riunione 15:00, persona da
+// chiamare), all'ora indicata appare un avviso evidente in pagina.
+// Niente notifiche del browser, niente banner "oggi da fare".
 // Polling ogni 60s; nessun dato viene modificato, solo lettura.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -15,8 +15,6 @@ interface PromItem {
   quando?: string; orario?: string; paziente?: string; urgente?: boolean; link?: string;
 }
 
-const NASCOSTO_PER_MS = 30 * 60 * 1000; // il banner riappare dopo 30 min
-
 function chiaveOggi() {
   const d = new Date();
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -24,17 +22,13 @@ function chiaveOggi() {
 
 export default function PromemoriaConsegne() {
   const navigate = useNavigate();
-  const [items, setItems] = useState<PromItem[]>([]);
   const [alertOrario, setAlertOrario] = useState<PromItem[]>([]);
-  const [nascostoFino, setNascostoFino] = useState<number>(0);
-  const [ridotto, setRidotto] = useState(false);
   const notificati = useRef<Set<string>>(new Set());
 
   const carica = useCallback(async () => {
     try {
       const { data } = await api.get('/hub-consegne/promemoria');
       const lista: PromItem[] = data.items || [];
-      setItems(lista);
 
       // Scala dal popup e dai "già notificati" le lavorazioni chiuse/gestite
       // altrove: l'alert di una consegna gestita non deve restare aperto.
@@ -53,22 +47,12 @@ export default function PromemoriaConsegne() {
         notificati.current.add(k);
         return true;
       });
-      if (daAvvisare.length) {
-        setAlertOrario(v => [...v, ...daAvvisare]);
-        try {
-          if ('Notification' in window && Notification.permission === 'granted') {
-            daAvvisare.forEach(p => new Notification('🔔 Promemoria Abbraccio', { body: `${p.orario} — ${p.titolo}` }));
-          } else if ('Notification' in window && Notification.permission !== 'denied') {
-            Notification.requestPermission();
-          }
-        } catch { /* notifiche non disponibili: resta l'avviso in pagina */ }
-      }
+      if (daAvvisare.length) setAlertOrario(v => [...v, ...daAvvisare]);
     } catch { /* rete/auth: riprova al prossimo giro */ }
   }, []);
 
   useEffect(() => {
     carica();
-    try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch { /* noop */ }
     const t = setInterval(carica, 60_000);
     return () => clearInterval(t);
   }, [carica]);
@@ -78,7 +62,6 @@ export default function PromemoriaConsegne() {
     chiudiAlert(p);
     navigate(p.link || '/consegne');
   };
-  const visibile = items.length > 0 && Date.now() > nascostoFino;
 
   return (
     <>
@@ -103,44 +86,6 @@ export default function PromemoriaConsegne() {
             </div>
             <button onClick={() => { setAlertOrario([]); navigate('/consegne'); }} style={{ marginTop: 12, width: '100%', padding: '10px', borderRadius: 10, border: 'none', background: '#1d4ed8', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
               Apri Consegne e attività
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Banner ridotto a pillola compatta (non copre il contenuto in basso) */}
-      {visibile && alertOrario.length === 0 && ridotto && (
-        <button onClick={() => setRidotto(false)} aria-label={`Mostra promemoria: ${items.length} cose da fare oggi`}
-          style={{ position: 'fixed', left: 16, bottom: 'calc(16px + env(safe-area-inset-bottom))', zIndex: 9000, width: 52, height: 52, borderRadius: '50%', border: '2px solid #f59e0b', background: '#fff', cursor: 'pointer', boxShadow: '0 8px 22px rgba(0,0,0,0.2)', fontSize: '1.3rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          🔔
-          <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, background: '#dc2626', color: '#fff', fontSize: '0.7rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>{items.length}</span>
-        </button>
-      )}
-
-      {/* Banner "oggi da fare" — sempre visibile finché ci sono cose in giornata */}
-      {visibile && alertOrario.length === 0 && !ridotto && (
-        <div style={{ position: 'fixed', left: 16, bottom: 'calc(16px + env(safe-area-inset-bottom))', zIndex: 9000, background: '#fff', border: '2px solid #f59e0b', borderRadius: 14, boxShadow: '0 10px 30px rgba(0,0,0,0.18)', padding: '10px 14px', maxWidth: 340 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: '1.2rem' }}>🔔</span>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#92400e' }}>
-                Oggi da fare: {items.length} {items.length === 1 ? 'consegna/attività' : 'consegne/attività'}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: '#78350f', marginTop: 2 }}>
-                {items.slice(0, 3).map(p => `${p.orario ? p.orario + ' — ' : ''}${p.titolo}`).join(' · ')}
-                {items.length > 3 ? ` · +${items.length - 3}` : ''}
-              </div>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-            <button onClick={() => navigate('/consegne')} style={{ flex: 1, padding: '7px', borderRadius: 8, border: 'none', background: '#f59e0b', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}>
-              Apri
-            </button>
-            <button onClick={() => setNascostoFino(Date.now() + NASCOSTO_PER_MS)} style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}>
-              Ricordami dopo
-            </button>
-            <button onClick={() => setRidotto(true)} aria-label="Riduci promemoria a icona" title="Riduci a icona" style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}>
-              —
             </button>
           </div>
         </div>
