@@ -8,6 +8,8 @@ export interface IBadanteIntermediazione extends Document {
   mesiContratto?: number;
   costoMensile?: number;
   gestioneAmministrativa?: number;
+  cafAttivo?: boolean;                      // incasso CAF mensile attivato (contratto badante stipulato)
+  cafDa?: Date;                             // da quando ricordare il compenso mensile
   note?: string;
   stato: 'aperta' | 'preventivo_emesso' | 'accettata' | 'fatturata' | 'annullata';
   preventivoId?: Types.ObjectId;
@@ -31,6 +33,8 @@ const badanteIntermediazioneSchema = new Schema<IBadanteIntermediazione>(
     mesiContratto: { type: Number, min: 0 },
     costoMensile: { type: Number, min: 0 },
     gestioneAmministrativa: { type: Number, min: 0, default: 0 },
+    cafAttivo: { type: Boolean, default: false, index: true },
+    cafDa: { type: Date },
     note: { type: String, trim: true },
     stato: { type: String, enum: ['aperta', 'preventivo_emesso', 'accettata', 'fatturata', 'annullata'], default: 'aperta' },
     preventivoId: { type: Schema.Types.ObjectId, ref: 'DocumentoFatturazione' },

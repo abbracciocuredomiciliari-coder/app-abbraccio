@@ -35,13 +35,14 @@ interface Riga {
 
 interface Conteggi { daIncassare: number; incassato: number; fatturato: number; ivaFatture: number; bolloFatture: number; daPagare: number; fattureScadute: number; fattureRicevute: number }
 
-type Sezione = 'panoramica' | 'documenti' | 'preventivi' | 'incassi' | 'fornitori' | 'scadenze' | 'lavorazioni' | 'commercialista' | 'archivio';
+type Sezione = 'panoramica' | 'documenti' | 'preventivi' | 'incassi' | 'caf' | 'fornitori' | 'scadenze' | 'lavorazioni' | 'commercialista' | 'archivio';
 
 const SEZIONI: { id: Sezione; label: string }[] = [
   { id: 'panoramica', label: 'Da fare' },
   { id: 'preventivi', label: 'Preventivi' },
   { id: 'documenti', label: 'Documenti' },
   { id: 'incassi', label: 'Fatture e incassi' },
+  { id: 'caf', label: 'CAF sanitario' },
   { id: 'fornitori', label: 'Costi' },
   { id: 'scadenze', label: 'Scadenze' },
   { id: 'lavorazioni', label: 'Lavorazioni' },
@@ -95,6 +96,11 @@ export default function Amministrazione() {
   const [lavorazioni, setLavorazioni] = useState<any[]>([]);
   // ── Controlli back office ──
   const [controlli, setControlli] = useState<any | null>(null);
+  const [cafMese, setCafMese] = useState(() => new Date().toISOString().slice(0, 7));
+  const [cafRighe, setCafRighe] = useState<any[] | null>(null);
+  const [cafDaAttivare, setCafDaAttivare] = useState<any[]>([]);
+  const [cafLoading, setCafLoading] = useState(false);
+  const [cafBusy, setCafBusy] = useState<string | null>(null);
   // ── Dettaglio laterale documento ──
   const [dettaglio, setDettaglio] = useState<Riga | null>(null);
 
@@ -374,6 +380,73 @@ export default function Amministrazione() {
   useEffect(() => {
     if (sezione === 'commercialista' && !anteprima) caricaAnteprima();
   }, [sezione]);
+
+  // ── CAF sanitario mensile (intermediazione badanti) ──
+  const caricaCaf = async () => {
+    setCafLoading(true);
+    try {
+      const { data } = await api.get('/badanti-intermediazione/caf/promemoria', { params: { mese: cafMese } });
+      setCafRighe(data.righe || []);
+      setCafDaAttivare(data.daAttivare || []);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore caricamento promemoria CAF');
+    } finally {
+      setCafLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (sezione === 'caf') caricaCaf();
+  }, [sezione, cafMese]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const generaFatturaCaf = async (id: string) => {
+    setCafBusy(id);
+    try {
+      await api.post(`/badanti-intermediazione/${id}/fattura-gestione`, { meseRiferimento: cafMese });
+      await caricaCaf();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore generazione fattura CAF');
+    } finally {
+      setCafBusy(null);
+    }
+  };
+
+  const segnaIncassatoCaf = async (fatturaId: string, totale: number) => {
+    setCafBusy(fatturaId);
+    try {
+      await api.post(`/amministrazione/documenti-emessi/${fatturaId}/incasso`, { importo: totale });
+      await caricaCaf();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore registrazione incasso');
+    } finally {
+      setCafBusy(null);
+    }
+  };
+
+  const toggleCaf = async (id: string, attivo: boolean) => {
+    setCafBusy(id);
+    try {
+      await api.patch(`/badanti-intermediazione/${id}/caf`, { attivo });
+      await caricaCaf();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore aggiornamento CAF');
+    } finally {
+      setCafBusy(null);
+    }
+  };
+
+  const inviaFatturaCaf = async (riga: any) => {
+    const email = riga.paziente?.email || window.prompt('Email destinatario', '') || '';
+    if (!email.trim()) return;
+    setCafBusy(riga.fattura.id);
+    try {
+      await api.post(`/fatturazione-documenti/${riga.fattura.id}/invia-email`, { email: email.trim(), nome: riga.paziente?.nome });
+      alert('Fattura inviata a ' + email.trim());
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore invio email');
+    } finally {
+      setCafBusy(null);
+    }
+  };
 
   const lbl: React.CSSProperties = { display: 'block', fontSize: '0.72rem', fontWeight: 600, color: 'var(--gray-500)', marginBottom: '5px' };
 
@@ -751,6 +824,135 @@ export default function Amministrazione() {
             </div>
           </>
         );
+
+      case 'caf': {
+        const daGenerare = (cafRighe || []).filter(r => !r.fattura);
+        const daIncassare = (cafRighe || []).filter(r => r.fattura && r.fattura.pagamento?.stato !== 'saldato');
+        const incassato = (cafRighe || []).filter(r => r.fattura?.pagamento?.stato === 'saldato');
+        return (
+          <>
+            <div className="ab-notice">
+              CAF sanitario (gestione amministrativa intermediazione badanti): si attiva col pulsante «Attiva CAF» dopo che il contratto con la badante è stato stipulato. Da quel momento il compenso compare da esigere ogni fine mese: emetti la fattura e registra l'incasso. Nessuna transazione bancaria viene eseguita da qui.
+            </div>
+            <div className="ab-panel">
+              <div className="ab-panel-head">
+                <h2 className="ab-h2">Promemoria CAF — mese di riferimento</h2>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', fontWeight: 600 }}>
+                  Mese
+                  <input type="month" value={cafMese} onChange={e => setCafMese(e.target.value)} className="ab-input" />
+                </label>
+              </div>
+              {cafRighe && cafRighe.length > 0 && (
+                <div className="ab-kpis" style={{ marginBottom: '14px' }}>
+                  <div className="ab-kpi"><div className="ab-kpi-label">CAF attivi</div><div className="ab-kpi-value">{cafRighe.length}</div><div className="ab-kpi-foot">compenso da esigere a fine mese</div></div>
+                  <div className="ab-kpi ab-kpi--warn"><div className="ab-kpi-label">Fatture da emettere</div><div className="ab-kpi-value">{daGenerare.length}</div><div className="ab-kpi-foot">CAF non ancora fatturato questo mese</div></div>
+                  <div className="ab-kpi"><div className="ab-kpi-label">Da incassare</div><div className="ab-kpi-value">{daIncassare.length}</div><div className="ab-kpi-foot">fatture emesse non saldate</div></div>
+                  <div className="ab-kpi"><div className="ab-kpi-label">Incassate</div><div className="ab-kpi-value" style={{ color: '#166534' }}>{incassato.length}</div><div className="ab-kpi-foot">mese completato</div></div>
+                </div>
+              )}
+              {cafLoading && <p className="ab-empty">Caricamento…</p>}
+              {!cafLoading && cafRighe && cafRighe.length === 0 && (
+                <p className="ab-empty">Nessun CAF attivo. Si attiva dopo la stipula del contratto badante dalla lista «Da attivare» qui sotto.</p>
+              )}
+              {!cafLoading && cafRighe && cafRighe.length > 0 && (
+                <div className="ab-table-wrap" role="region" aria-label="Promemoria CAF" tabIndex={0}>
+                  <table className="ab-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Paziente / famiglia</th>
+                        <th scope="col">Contratto</th>
+                        <th scope="col" style={{ textAlign: 'right' }}>CAF mensile (IVA incl.)</th>
+                        <th scope="col">Fattura mese</th>
+                        <th scope="col">Incasso</th>
+                        <th scope="col">Azioni</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cafRighe.map(r => {
+                        const pag = r.fattura?.pagamento?.stato;
+                        const busy = cafBusy === r.id || cafBusy === r.fattura?.id;
+                        return (
+                          <tr key={r.id}>
+                            <td>
+                              <strong>{r.paziente?.nome || '—'}</strong>
+                              {r.paziente?.telefono && <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>{r.paziente.telefono}</div>}
+                            </td>
+                            <td>{r.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario'} · {r.livello}</td>
+                            <td style={{ textAlign: 'right', fontWeight: 700 }}>{euro(r.cafLordo)}</td>
+                            <td>
+                              {r.fattura
+                                ? <span className="ab-badge ab-badge--info">{r.fattura.numero}</span>
+                                : <span className="ab-badge ab-badge--warning">Da emettere</span>}
+                            </td>
+                            <td>
+                              {!r.fattura ? '—'
+                                : pag === 'saldato' ? <span className="ab-badge" style={{ background: '#dcfce7', color: '#166534' }}>Saldato</span>
+                                : pag === 'parziale' ? <span className="ab-badge ab-badge--warning">Parziale</span>
+                                : <span className="ab-badge ab-badge--danger">Da incassare</span>}
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                {!r.fattura && (
+                                  <button className="ab-btn ab-btn--primary" disabled={busy} onClick={() => generaFatturaCaf(r.id)}>
+                                    {busy ? '…' : '🧾 Genera fattura'}
+                                  </button>
+                                )}
+                                {r.fattura && (
+                                  <button className="ab-btn" disabled={busy} onClick={() => inviaFatturaCaf(r)} title="Invia la fattura al paziente via email">✉ Invia</button>
+                                )}
+                                {r.fattura && pag !== 'saldato' && (
+                                  <button className="ab-btn" disabled={busy} onClick={() => segnaIncassatoCaf(r.fattura.id, r.fattura.totale)} title="Registra l'incasso completo">
+                                    {busy ? '…' : '✓ Incassato'}
+                                  </button>
+                                )}
+                                <button className="ab-btn" disabled={busy} onClick={() => toggleCaf(r.id, false)} title="Sospende il promemoria mensile (es. contratto terminato)">Sospendi</button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+            {!cafLoading && cafDaAttivare.length > 0 && (
+              <div className="ab-panel" style={{ marginTop: '14px' }}>
+                <div className="ab-panel-head">
+                  <h2 className="ab-h2">Da attivare — contratto stipulato</h2>
+                  <span className="ab-count">{cafDaAttivare.length} in attesa di spunta</span>
+                </div>
+                <div className="ab-table-wrap" role="region" aria-label="CAF da attivare" tabIndex={0}>
+                  <table className="ab-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Paziente / famiglia</th>
+                        <th scope="col">Contratto</th>
+                        <th scope="col" style={{ textAlign: 'right' }}>CAF mensile (IVA incl.)</th>
+                        <th scope="col">Azioni</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cafDaAttivare.map(r => (
+                        <tr key={r.id}>
+                          <td><strong>{r.paziente?.nome || '—'}</strong></td>
+                          <td>{r.contrattoTipo === 'convivente' ? 'Convivente' : 'Orario'} · {r.livello}</td>
+                          <td style={{ textAlign: 'right', fontWeight: 700 }}>{euro(r.cafLordo)}</td>
+                          <td>
+                            <button className="ab-btn ab-btn--primary" disabled={cafBusy === r.id} onClick={() => toggleCaf(r.id, true)} title="Spunta dopo aver verificato che il contratto badante è stato stipulato — da qui parte il promemoria incasso ogni fine mese">
+                              {cafBusy === r.id ? '…' : '☑ Attiva CAF'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </>
+        );
+      }
 
       case 'fornitori':
         return (

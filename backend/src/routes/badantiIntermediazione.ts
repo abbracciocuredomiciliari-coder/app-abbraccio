@@ -395,6 +395,80 @@ router.get('/archivio/gdpr', authenticateToken, authorizeRole(...RUOLI_GESTIONE)
 });
 
 // GET /api/badanti-intermediazione/:id — dettaglio
+// GET /api/badanti-intermediazione/caf/promemoria?mese=YYYY-MM — promemoria
+// mensile CAF sanitario: solo i contratti con CAF attivato (spuntato dopo la
+// stipula del contratto badante), da esigere ogni fine mese. Restituisce anche
+// i candidati da attivare (contratto fatto, CAF non ancora spuntato).
+router.get('/caf/promemoria', authenticateToken, authorizeRole(...RUOLI_GESTIONE), async (req: Request, res: Response) => {
+  try {
+    const mese = /^\d{4}-\d{2}$/.test(String(req.query.mese || ''))
+      ? String(req.query.mese)
+      : new Date().toISOString().slice(0, 7);
+    const [y, m] = mese.split('-').map(Number);
+    const inizioMese = new Date(y, m - 1, 1);
+    const fineMese = new Date(y, m, 1);
+
+    const richieste = await BadanteIntermediazione.find({
+      gestioneAmministrativa: { $gt: 0 },
+      stato: { $in: ['accettata', 'fatturata'] },
+    })
+      .populate('patient', 'firstName lastName email contactPhone tipoGestione')
+      .populate({ path: 'fattureGestione', select: 'numero stato totale dataPrestazione pagamento' })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const sint = (r: any) => ({
+      id: r._id,
+      paziente: r.patient ? { id: r.patient._id, nome: `${r.patient.firstName || ''} ${r.patient.lastName || ''}`.trim(), email: r.patient.email, telefono: r.patient.contactPhone } : null,
+      contrattoTipo: r.contrattoTipo,
+      livello: r.livello,
+      stato: r.stato,
+      cafNetto: r.gestioneAmministrativa,
+      cafLordo: Math.round(Number(r.gestioneAmministrativa) * 1.22 * 100) / 100,
+      cafAttivo: !!r.cafAttivo,
+      cafDa: r.cafDa || null,
+      contrattoFatto: !!r.contrattoId,
+    });
+
+    // CAF attivi: compenso da esigere ogni fine mese a partire da cafDa
+    const righe = richieste
+      .filter((r: any) => r.cafAttivo && (!r.cafDa || r.cafDa < fineMese))
+      .map((r: any) => {
+        const fattura = (r.fattureGestione || []).find((f: any) =>
+          f.dataPrestazione && f.dataPrestazione >= inizioMese && f.dataPrestazione < fineMese);
+        return {
+          ...sint(r),
+          fattura: fattura ? { id: fattura._id, numero: fattura.numero, stato: fattura.stato, totale: fattura.totale, pagamento: fattura.pagamento } : null,
+        };
+      });
+
+    // Candidati: contratto stipulato ma CAF non ancora attivato — da spuntare
+    const daAttivare = richieste
+      .filter((r: any) => !r.cafAttivo && r.contrattoId)
+      .map(sint);
+
+    return res.json({ mese, righe, daAttivare });
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore nel caricamento del promemoria CAF', error: error.message });
+  }
+});
+
+// PATCH /api/badanti-intermediazione/:id/caf { attivo } — attiva/sospende il
+// promemoria incasso CAF mensile (da spuntare dopo la stipula del contratto).
+router.patch('/:id/caf', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('badanti_intermediazione', 'UPDATE', req => req.params.id), async (req: Request, res: Response) => {
+  try {
+    const richiesta = await BadanteIntermediazione.findById(req.params.id);
+    if (!richiesta) return res.status(404).json({ message: 'Richiesta non trovata' });
+    const attivo = !!req.body?.attivo;
+    richiesta.cafAttivo = attivo;
+    richiesta.cafDa = attivo ? new Date() : undefined;
+    await richiesta.save();
+    return res.json({ id: richiesta._id, cafAttivo: richiesta.cafAttivo, cafDa: richiesta.cafDa });
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore aggiornamento CAF', error: error.message });
+  }
+});
+
 router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
   try {
     const richiesta = await BadanteIntermediazione.findById(req.params.id)
