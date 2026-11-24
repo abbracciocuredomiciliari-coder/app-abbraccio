@@ -212,6 +212,8 @@ interface Badante {
   mesiContratto?: number;
   costoMensile?: number;
   gestioneAmministrativa?: number;
+  cafAttivo?: boolean;
+  cafDa?: string;
   note?: string;
   stato: string;
   preventivoId?: Preventivo | string;
@@ -733,6 +735,20 @@ export default function BadantiIntermediazione() {
     }
   }
 
+  async function toggleCaf(r: Badante) {
+    const attiva = !r.cafAttivo;
+    if (attiva && !confirm('Attivare il promemoria CAF mensile? Usalo solo dopo che il contratto con la badante è stato stipulato.')) return;
+    try {
+      setSaving(true);
+      await api.patch(`/badanti-intermediazione/${r._id}/caf`, { attivo: attiva });
+      await caricaDati();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore aggiornamento CAF');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function eliminaRichiesta(id: string) {
     if (!confirm('Eliminare la richiesta?')) return;
     try {
@@ -1217,6 +1233,17 @@ export default function BadantiIntermediazione() {
                                 </div>
                               )}
                             </>
+                          )}
+                          {isGestione && r.contrattoId && Number(r.gestioneAmministrativa) > 0 && (
+                            <span title={r.cafAttivo ? 'CAF mensile attivo: il compenso compare in Amministrazione → CAF sanitario ogni fine mese. Clicca per sospendere.' : 'Attiva il promemoria incasso CAF mensile — solo dopo la stipula del contratto badante'}>
+                              <Button
+                                size="sm"
+                                variant={r.cafAttivo ? 'primary' : 'secondary'}
+                                onClick={() => toggleCaf(r)}
+                              >
+                                {r.cafAttivo ? '✓ CAF attivo' : '☑ Attiva CAF'}
+                              </Button>
+                            </span>
                           )}
                           {isGestione && (
                             <button onClick={() => eliminaRichiesta(r._id)} className="tw-text-red-600 hover:tw-text-red-800 tw-p-2" title="Elimina" aria-label="Elimina richiesta">
