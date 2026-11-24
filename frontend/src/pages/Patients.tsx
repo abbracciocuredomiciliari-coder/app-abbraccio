@@ -154,7 +154,8 @@ function Patients() {
   const [filteredPatients, setFilteredPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
+  const filtriKey = isConsulenza ? 'patients-filtri-consulenza' : isConvenzione ? 'patients-filtri-convenzione' : 'patients-filtri-privato';
+  const [searchTerm, setSearchTerm] = useState(() => sessionStorage.getItem(filtriKey + ':search') || '');
   const [preventivoRapidoPaziente, setPreventivoRapidoPaziente] = useState<Patient | null>(null);
   const [preventivoRapidoRighe, setPreventivoRapidoRighe] = useState<{ descrizione: string; quantita: number; prezzoUnitario: number; aliquotaIva: number; tariffarioId: string; tipo?: string }[]>([
     { descrizione: '', quantita: 1, prezzoUnitario: 0, aliquotaIva: 0, tariffarioId: '' },
@@ -177,7 +178,8 @@ function Patients() {
     visite_mediche: '🩺 Visite Mediche',
     riabilitazione: '🤸 Riabilitazione',
   };
-  const [activeCategoria, setActiveCategoria] = useState<'tutti' | 'diagnostica' | 'prelievi' | 'assistenza_domiciliare' | 'trasporto' | 'visite_mediche' | 'riabilitazione' | 'intermediazione_badanti'>('tutti');
+  const [activeCategoria, setActiveCategoria] = useState<'tutti' | 'diagnostica' | 'prelievi' | 'assistenza_domiciliare' | 'trasporto' | 'visite_mediche' | 'riabilitazione' | 'intermediazione_badanti'>(
+    () => (sessionStorage.getItem(filtriKey + ':categoria') as 'tutti' | 'diagnostica' | 'prelievi' | 'assistenza_domiciliare' | 'trasporto' | 'visite_mediche' | 'riabilitazione' | 'intermediazione_badanti') || 'tutti');
   const CATEGORIA_PRIVATA_LABEL: Record<string, string> = {
     diagnostica: '🩻 Diagnostica (RX/Ecografie/Esami strumentali)',
     prelievi: '🩸 Prelievi',
@@ -187,7 +189,13 @@ function Patients() {
     riabilitazione: '🤸 Riabilitazione',
     intermediazione_badanti: '🤝 Intermediazioni',
   };
-  const [activeAccettazione, setActiveAccettazione] = useState<'tutti' | 'in_accettazione' | 'attesa_conferma' | 'accettati' | 'terminati'>('tutti');
+  const [activeAccettazione, setActiveAccettazione] = useState<'tutti' | 'in_accettazione' | 'attesa_conferma' | 'accettati' | 'terminati'>(
+    () => (sessionStorage.getItem(filtriKey + ':accettazione') as 'tutti' | 'in_accettazione' | 'attesa_conferma' | 'accettati' | 'terminati') || 'tutti');
+  useEffect(() => {
+    sessionStorage.setItem(filtriKey + ':search', searchTerm);
+    sessionStorage.setItem(filtriKey + ':categoria', activeCategoria);
+    sessionStorage.setItem(filtriKey + ':accettazione', activeAccettazione);
+  }, [filtriKey, searchTerm, activeCategoria, activeAccettazione]);
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
