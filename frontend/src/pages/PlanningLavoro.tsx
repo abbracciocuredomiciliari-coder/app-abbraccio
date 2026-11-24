@@ -3,41 +3,41 @@ import api from '../api/api';
 import { useModalita } from '../context/ModalitaContext';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// PLANNING DI LAVORO GENERATO — vista stampabile degli incarichi operativi.
-// Espande i piani multipli con più giorni/orari in righe concrete per
-// professionista → data → paziente. Stampa e riepilogo WhatsApp (testo
-// composto, nessun invio automatico). Sola lettura: nessun dato modificato.
+// PLANNING DI LAVORO GENERATO — vista per PAZIENTE degli incarichi creati:
+// quali operatori coprono il piano, da che ora a che ora, quali giorni e
+// quanti giorni ha il piano di lavoro. Stampa e riepilogo WhatsApp
+// (testo composto, nessun invio automatico). Sola lettura.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const GIORNI_LABEL = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 
-interface Riga {
-  data: Date;
-  orario: string;
-  minuti?: number;
-  accessi?: number;
+interface Turno {
+  professionisti: string[];
+  giorni: string;           // "Lun, Mer, Ven" oppure "Mar 03/12"
+  orari: string;            // "10:30–12:00" oppure per-giorno "Lun 10–11 · Mer 15–16"
+  nGiorni: string;          // "3 gg/sett." oppure "1 data"
+  periodo: string;          // "dal 01/11" o "01/11 → 30/04"
   prestazione: string;
-  paziente: string;
-  professionista: string;
   statoPiano: string;
 }
 
-function lunedi(d: Date) {
-  const x = new Date(d);
-  const g = (x.getDay() + 6) % 7; // 0=lun
-  x.setDate(x.getDate() - g);
-  return x;
+function isoD(d: Date) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function fmtD(d: Date) { return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; }
+function lunedi(d: Date) { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+function orarioFine(hhmm: string, minuti: number) {
+  const [h, m] = hhmm.split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return '';
+  const t = new Date(2000, 0, 1, h, m + (minuti || 0));
+  return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
 }
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const fmtData = (d: Date) => `${GIORNI_LABEL[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 
 export default function PlanningLavoro() {
   const { isConvenzione } = useModalita();
-  const [da, setDa] = useState(() => iso(lunedi(new Date())));
-  const [a, setA] = useState(() => { const d = lunedi(new Date()); d.setDate(d.getDate() + 6); return iso(d); });
+  const [da, setDa] = useState(() => isoD(lunedi(new Date())));
+  const [a, setA] = useState(() => { const d = lunedi(new Date()); d.setDate(d.getDate() + 6); return isoD(d); });
   const [piani, setPiani] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [filtroProf, setFiltroProf] = useState('tutti');
+  const [filtroPaz, setFiltroPaz] = useState('tutti');
 
   const carica = useCallback(async () => {
     setLoading(true);
@@ -53,83 +53,78 @@ export default function PlanningLavoro() {
 
   useEffect(() => { carica(); }, [carica]);
 
-  // Espansione: ogni piano → righe concrete nel periodo selezionato
-  const righe = useMemo(() => {
+  // Per ogni paziente: gli incarichi creati per lui nel periodo
+  const perPaziente = useMemo(() => {
     const inizio = new Date(da + 'T00:00:00');
     const fine = new Date(a + 'T23:59:59');
-    const out: Riga[] = [];
+    const mappa = new Map<string, Turno[]>();
 
     for (const wp of piani) {
       if (wp.status === 'cancelled' || wp.inAccettazione) continue;
       const paz = wp.patient ? `${wp.patient.firstName || ''} ${wp.patient.lastName || ''}`.trim() : '—';
-      const staffPrinc = wp.staff ? `${wp.staff.firstName || ''} ${wp.staff.lastName || ''}`.trim() : '';
+      if (filtroPaz !== 'tutti' && String(wp.patient?._id) !== filtroPaz) continue;
+
+      const startPiano = wp.date ? new Date(wp.date) : inizio;
+      const endPiano = wp.dataFine ? new Date(wp.dataFine) : null;
+      const lo = startPiano > inizio ? startPiano : inizio;
+      const hi = endPiano && endPiano < fine ? endPiano : fine;
+      if (lo > hi) continue; // piano non copre il periodo selezionato
+
+      // Operatori: prestazioni[].staff se presenti, altrimenti staff principale
       const profs: string[] = Array.isArray(wp.prestazioni) && wp.prestazioni.length
         ? wp.prestazioni.map((p: any) => p.staff ? `${p.staff.firstName || ''} ${p.staff.lastName || ''}`.trim() : '').filter(Boolean)
-        : [staffPrinc || 'Non assegnato'];
-      const profUnici = [...new Set(profs)];
-      const startPiano = wp.date ? new Date(wp.date) : inizio;
-      const endPiano = wp.dataFine ? new Date(wp.dataFine) : fine;
-      const lo = startPiano > inizio ? startPiano : inizio;
-      const hi = endPiano < fine ? endPiano : fine;
-      if (lo > hi) continue;
+        : [wp.staff ? `${wp.staff.firstName || ''} ${wp.staff.lastName || ''}`.trim() : 'Non assegnato'];
+      const professionisti = [...new Set(profs)];
 
-      const giorni: any[] = Array.isArray(wp.giorniSettimana) ? wp.giorniSettimana : [];
+      const giorni: any[] = Array.isArray(wp.giorniSettimana) ? [...wp.giorniSettimana].sort((x: any, y: any) => ((x.giorno + 6) % 7) - ((y.giorno + 6) % 7)) : [];
+      let giorniTxt: string, orariTxt: string, nGiorni: string;
+
       if (giorni.length) {
-        // Piano ricorrente: una riga per ogni giorno attivo nel periodo
-        const mappa = new Map(giorni.map((g: any) => [Number(g.giorno), g]));
-        for (let d = new Date(lo); d <= hi; d.setDate(d.getDate() + 1)) {
-          const g = mappa.get(d.getDay()) as any;
-          if (!g) continue;
-          for (const prof of profUnici) {
-            out.push({
-              data: new Date(d),
-              orario: g.orario || wp.time || '',
-              minuti: g.minutiPerAccesso,
-              accessi: g.accessiAlGiorno,
-              prestazione: g.prestazione || wp.task || '',
-              paziente: paz,
-              professionista: prof,
-              statoPiano: wp.status,
-            });
-          }
-        }
+        giorniTxt = giorni.map((g: any) => GIORNI_LABEL[g.giorno]).join(', ');
+        // Se gli orari sono tutti uguali mostra una sola fascia, altrimenti per giorno
+        const fasce = giorni.map((g: any) => {
+          const ini = g.orario || wp.time || '';
+          const fin = ini ? orarioFine(ini, g.minutiPerAccesso || wp.duration || 0) : '';
+          return { g, fascia: fin ? `${ini}–${fin}` : ini || '—' };
+        });
+        const unica = new Set(fasce.map(f => f.fascia)).size === 1;
+        orariTxt = unica ? fasce[0].fascia : fasce.map(f => `${GIORNI_LABEL[f.g.giorno]} ${f.fascia}`).join(' · ');
+        nGiorni = `${giorni.length} gg/sett.`;
       } else {
-        // Piano singolo: una riga se la data cade nel periodo
-        if (startPiano >= inizio && startPiano <= fine) {
-          for (const prof of profUnici) {
-            out.push({
-              data: new Date(startPiano),
-              orario: wp.time || '',
-              minuti: wp.duration,
-              prestazione: wp.task || wp.tipoEsame || '',
-              paziente: paz,
-              professionista: prof,
-              statoPiano: wp.status,
-            });
-          }
-        }
+        giorniTxt = `${GIORNI_LABEL[startPiano.getDay()]} ${fmtD(startPiano)}`;
+        const ini = wp.time || '';
+        orariTxt = ini ? `${ini}–${orarioFine(ini, wp.duration || 0)}` : '—';
+        nGiorni = '1 data';
       }
-    }
-    const filtrate = filtroProf === 'tutti' ? out : out.filter(r => r.professionista === filtroProf);
-    return filtrate.sort((x, y) => x.data.getTime() - y.data.getTime() || x.orario.localeCompare(y.orario));
-  }, [piani, da, a, filtroProf]);
 
-  const professionisti = useMemo(() => [...new Set(righe.map(r => r.professionista))].sort(), [righe]);
-  const perProf = useMemo(() => {
-    const m = new Map<string, Riga[]>();
-    for (const r of righe) { const arr = m.get(r.professionista) || []; arr.push(r); m.set(r.professionista, arr); }
-    return [...m.entries()].sort((x, y) => x[0].localeCompare(y[0]));
-  }, [righe]);
+      const periodo = endPiano ? `${fmtD(startPiano)} → ${fmtD(endPiano)}` : `dal ${fmtD(startPiano)}`;
+      const prestazione = wp.task || wp.tipoEsame || giorni.map((g: any) => g.prestazione).filter(Boolean).join(', ') || '—';
+
+      const turno: Turno = { professionisti, giorni: giorniTxt, orari: orariTxt, nGiorni, periodo, prestazione, statoPiano: wp.status };
+      const arr = mappa.get(paz) || []; arr.push(turno); mappa.set(paz, arr);
+    }
+    return [...mappa.entries()].sort((x, y) => x[0].localeCompare(y[0]));
+  }, [piani, da, a, filtroPaz]);
+
+  const pazienti = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const wp of piani) {
+      if (wp.patient?._id) m.set(String(wp.patient._id), `${wp.patient.firstName || ''} ${wp.patient.lastName || ''}`.trim());
+    }
+    return [...m.entries()].sort((x, y) => x[1].localeCompare(y[1]));
+  }, [piani]);
+
+  const nTurni = perPaziente.reduce((s, [, rr]) => s + rr.length, 0);
 
   const testoWhatsApp = useMemo(() => {
-    const righeM = perProf.map(([prof, rr]) => {
-      const body = rr.map(r =>
-        `• ${fmtData(r.data)}${r.orario ? ' ' + r.orario : ''}${r.minuti ? ` (${r.minuti}')` : ''} — ${r.paziente}${r.prestazione ? ' — ' + r.prestazione : ''}${r.accessi && r.accessi > 1 ? ` ×${r.accessi}` : ''}`
+    const corpo = perPaziente.map(([paz, turni]) => {
+      const body = turni.map(t =>
+        `• ${t.prestazione}: ${t.giorni} ${t.orari} (${t.nGiorni}) — ${t.professionisti.join(', ')} — piano ${t.periodo}`
       ).join('\n');
-      return `*${prof}*\n${body}`;
+      return `*${paz}*\n${body}`;
     }).join('\n\n');
-    return `📋 PLANNING DI LAVORO ${da} → ${a}\n\n${righeM || 'Nessun incarico nel periodo.'}`;
-  }, [perProf, da, a]);
+    return `📋 PLANNING DI LAVORO ${da} → ${a}\n\n${corpo || 'Nessun incarico nel periodo.'}`;
+  }, [perPaziente, da, a]);
 
   const inviaWhatsApp = () => {
     window.open(`https://wa.me/?text=${encodeURIComponent(testoWhatsApp)}`, '_blank');
@@ -148,7 +143,7 @@ export default function PlanningLavoro() {
       <div className="tw-flex tw-flex-wrap tw-items-end tw-gap-3 tw-mb-5">
         <div className="tw-flex-1 tw-min-w-[200px]">
           <h1 className="tw-text-xl tw-font-bold tw-text-slate-800">📋 Planning di lavoro generato</h1>
-          <p className="tw-text-sm tw-text-slate-500">Incarichi operativi per professionista — pronto da stampare o inviare</p>
+          <p className="tw-text-sm tw-text-slate-500">Per paziente: incarichi, operatori, giorni e orari — da stampare o inviare</p>
         </div>
         <label className="tw-text-xs tw-font-semibold tw-text-slate-500 no-print">Da
           <input type="date" value={da} onChange={e => setDa(e.target.value)} className="tw-block tw-mt-1 tw-border tw-border-slate-300 tw-rounded tw-px-2 tw-py-1.5 tw-text-sm" />
@@ -156,10 +151,10 @@ export default function PlanningLavoro() {
         <label className="tw-text-xs tw-font-semibold tw-text-slate-500 no-print">A
           <input type="date" value={a} onChange={e => setA(e.target.value)} className="tw-block tw-mt-1 tw-border tw-border-slate-300 tw-rounded tw-px-2 tw-py-1.5 tw-text-sm" />
         </label>
-        <label className="tw-text-xs tw-font-semibold tw-text-slate-500 no-print">Professionista
-          <select value={filtroProf} onChange={e => setFiltroProf(e.target.value)} className="tw-block tw-mt-1 tw-border tw-border-slate-300 tw-rounded tw-px-2 tw-py-1.5 tw-text-sm tw-min-w-[160px]">
+        <label className="tw-text-xs tw-font-semibold tw-text-slate-500 no-print">Paziente
+          <select value={filtroPaz} onChange={e => setFiltroPaz(e.target.value)} className="tw-block tw-mt-1 tw-border tw-border-slate-300 tw-rounded tw-px-2 tw-py-1.5 tw-text-sm tw-min-w-[160px]">
             <option value="tutti">Tutti</option>
-            {professionisti.map(p => <option key={p} value={p}>{p}</option>)}
+            {pazienti.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
           </select>
         </label>
         <div className="tw-flex tw-gap-2 no-print">
@@ -168,33 +163,37 @@ export default function PlanningLavoro() {
         </div>
       </div>
 
-      <p className="tw-text-xs tw-text-slate-500 tw-mb-4">Periodo {da} → {a} · {righe.length} turn{righe.length === 1 ? 'o' : 'i'} · generato il {new Date().toLocaleDateString('it-IT')}</p>
+      <p className="tw-text-xs tw-text-slate-500 tw-mb-4">Periodo {da} → {a} · {nTurni} incarich{nTurni === 1 ? 'o' : 'i'} su {perPaziente.length} pazient{perPaziente.length === 1 ? 'e' : 'i'} · generato il {new Date().toLocaleDateString('it-IT')}</p>
 
       {loading && <p className="tw-text-slate-500">Caricamento…</p>}
-      {!loading && righe.length === 0 && <p className="tw-text-slate-500">Nessun incarico operativo nel periodo selezionato.</p>}
+      {!loading && perPaziente.length === 0 && <p className="tw-text-slate-500">Nessun incarico operativo nel periodo selezionato.</p>}
 
-      {!loading && perProf.map(([prof, rr]) => (
-        <div key={prof} className="plan-group tw-mb-5 tw-bg-white tw-rounded-xl tw-border tw-border-slate-200 tw-overflow-hidden">
+      {!loading && perPaziente.map(([paz, turni]) => (
+        <div key={paz} className="plan-group tw-mb-5 tw-bg-white tw-rounded-xl tw-border tw-border-slate-200 tw-overflow-hidden">
           <div className="tw-bg-slate-50 tw-px-4 tw-py-2.5 tw-border-b tw-border-slate-200 tw-flex tw-items-center tw-justify-between">
-            <h2 className="tw-font-bold tw-text-slate-800">{prof}</h2>
-            <span className="tw-text-xs tw-text-slate-500">{rr.length} turn{rr.length === 1 ? 'o' : 'i'}</span>
+            <h2 className="tw-font-bold tw-text-slate-800">{paz}</h2>
+            <span className="tw-text-xs tw-text-slate-500">{turni.length} incarich{turni.length === 1 ? 'o' : 'i'}</span>
           </div>
           <table className="tw-w-full tw-text-sm">
             <thead>
               <tr className="tw-text-left tw-text-xs tw-text-slate-500 tw-border-b tw-border-slate-100">
-                <th className="tw-px-4 tw-py-2 tw-w-[110px]">Giorno</th>
-                <th className="tw-px-4 tw-py-2 tw-w-[110px]">Orario</th>
-                <th className="tw-px-4 tw-py-2">Paziente</th>
+                <th className="tw-px-4 tw-py-2">Operatori</th>
+                <th className="tw-px-4 tw-py-2 tw-w-[150px]">Giorni</th>
+                <th className="tw-px-4 tw-py-2 tw-w-[190px]">Orario</th>
+                <th className="tw-px-4 tw-py-2 tw-w-[90px]">N° giorni</th>
+                <th className="tw-px-4 tw-py-2 tw-w-[130px]">Periodo piano</th>
                 <th className="tw-px-4 tw-py-2">Prestazione</th>
               </tr>
             </thead>
             <tbody>
-              {rr.map((r, i) => (
-                <tr key={i} className="tw-border-b tw-border-slate-50 last:tw-border-0">
-                  <td className="tw-px-4 tw-py-2 tw-font-semibold">{fmtData(r.data)}</td>
-                  <td className="tw-px-4 tw-py-2">{r.orario || '—'}{r.minuti ? <span className="tw-text-xs tw-text-slate-400"> ({r.minuti}')</span> : ''}{r.accessi && r.accessi > 1 ? <span className="tw-text-xs tw-text-slate-400"> ×{r.accessi}</span> : ''}</td>
-                  <td className="tw-px-4 tw-py-2">{r.paziente}</td>
-                  <td className="tw-px-4 tw-py-2 tw-text-slate-600">{r.prestazione || '—'}</td>
+              {turni.map((t, i) => (
+                <tr key={i} className="tw-border-b tw-border-slate-50 last:tw-border-0 tw-align-top">
+                  <td className="tw-px-4 tw-py-2 tw-font-semibold">{t.professionisti.join(', ')}</td>
+                  <td className="tw-px-4 tw-py-2">{t.giorni}</td>
+                  <td className="tw-px-4 tw-py-2">{t.orari}</td>
+                  <td className="tw-px-4 tw-py-2 tw-text-slate-600">{t.nGiorni}</td>
+                  <td className="tw-px-4 tw-py-2 tw-text-slate-600">{t.periodo}</td>
+                  <td className="tw-px-4 tw-py-2 tw-text-slate-600">{t.prestazione}</td>
                 </tr>
               ))}
             </tbody>
