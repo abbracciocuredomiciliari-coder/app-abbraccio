@@ -28,7 +28,7 @@ const ROUTE_LABELS: Record<string, string> = {
   '/richieste-presidi': 'Richieste Presidi',
   '/piani-lavorativi': 'Piani Lavorativi',
   '/consegne': 'Consegne e attività',
-  '/gestione': 'Gestione completa',
+
   '/centro-prenotazioni': 'Centro Prenotazioni',
   '/assegnazione-pai': 'Assegnazione',
   '/trova-operatori': 'Trova operatori',

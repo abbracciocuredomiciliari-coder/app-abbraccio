@@ -85,7 +85,7 @@ const CentroPrenotazioniPrivato = lazy(() => import('./pages/CentroPrenotazioniP
 const CentroPrenotazioni = lazy(() => import('./pages/CentroPrenotazioni'));
 const CentroPrenotazioniConvenzione = lazy(() => import('./pages/CentroPrenotazioniConvenzione'));
 const GestioneRichieste = lazy(() => import('./pages/GestioneRichieste'));
-const Oggi = lazy(() => import('./pages/Oggi'));
+
 const Amministrazione = lazy(() => import('./pages/Amministrazione'));
 const AreaCommercialista = lazy(() => import('./pages/AreaCommercialista'));
 const TrovaOperatori = lazy(() => import('./pages/TrovaOperatori'));
@@ -383,10 +383,6 @@ function AppShell() {
                 Consegne e attività
                 <ConsegneBadge />
               </Link>
-              <Link to="/gestione" className={isActive('/gestione') ? 'active' : ''}>
-                <LayoutDashboard size={18} />
-                Gestione completa
-              </Link>
               <Link to="/piani-lavorativi" className={isActive('/piani-lavorativi') ? 'active' : ''}>
                 <Calendar size={18} />
                 Piani lavorativi
@@ -604,10 +600,6 @@ function AppShell() {
                 Consegne e attività
                 <ConsegneBadge />
               </Link>
-              <Link to="/gestione" className={isActive('/gestione') ? 'active' : ''}>
-                <LayoutDashboard size={18} />
-                Gestione completa
-              </Link>
 
               </details>
               <details className="nav-section" open={secOpen('/amministrazione')}>
@@ -669,10 +661,6 @@ function AppShell() {
                 <ClipboardList size={18} />
                 Consegne e attività
                 <ConsegneBadge />
-              </Link>
-              <Link to="/gestione" className={isActive('/gestione') ? 'active' : ''}>
-                <LayoutDashboard size={18} />
-                Gestione completa
               </Link>
               <Link to="/archivio-email" className={isActive('/archivio-email') ? 'active' : ''} style={{ display: 'flex', alignItems: 'center' }}>
                 <Mail size={18} />
@@ -825,7 +813,7 @@ function AppShell() {
           {/* Route privilegiati */}
           <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/oggi" element={<Navigate to="/consegne" replace />} />
-          <Route path="/gestione" element={<ProtectedRoute><Oggi /></ProtectedRoute>} />
+          <Route path="/gestione" element={<Navigate to="/consegne" replace />} />
           <Route path="/amministrazione" element={<ProtectedRoute><Amministrazione /></ProtectedRoute>} />
           <Route path="/area-commercialista" element={<ProtectedRoute><AreaCommercialista /></ProtectedRoute>} />
           <Route path="/trova-operatori" element={<ProtectedRoute><TrovaOperatori /></ProtectedRoute>} />

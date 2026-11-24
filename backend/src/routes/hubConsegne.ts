@@ -114,7 +114,7 @@ function toHubAttivita(a: any, mappaStaff: Map<string, SettoreConsegna>): HubIte
     description: [a.azioneRichiesta, a.interlocutoreAttesa ? `In attesa di: ${a.interlocutoreAttesa}` : '', a.esito ? `Esito: ${a.esito}` : '', a.motivoAnnullamento ? `Motivo: ${a.motivoAnnullamento}` : ''].filter(Boolean).join('\n'),
     ...ultimoMovimento(a.storico),
     assignmentRef: a.praticaTipo ? ROUTE_PRATICA[a.praticaTipo] : undefined,
-    sourceRoute: '/gestione',
+    sourceRoute: '/consegne',
     sortAt: new Date(a.createdAt).getTime(),
   };
 }

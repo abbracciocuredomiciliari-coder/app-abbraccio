@@ -136,7 +136,7 @@ export default function ConsegneHub() {
       case 'source': {
         // Apri la gestione completa della fonte originale (stesso ID/storico)
         const d = snapshot.detail as any;
-        navigate(d?.sourceRoute || '/gestione');
+        navigate(d?.sourceRoute || '/consegne');
         break;
       }
       case 'assignment': {
@@ -145,7 +145,7 @@ export default function ConsegneHub() {
         break;
       }
       case 'legacy':
-        navigate('/gestione');
+        navigate('/consegne');
         break;
       case 'link':
         // scorciatoia esterna (es. Archivio preventivi, anche filtrato per paziente)

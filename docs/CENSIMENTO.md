@@ -16,7 +16,7 @@ motori (CCNL, tariffario, mappa, ricerca globale) riusati, non sostituiti.
 |---|---|---|---|---|---|
 | Hub consegne | /consegne | ConsegneHub | /hub-consegne/* | P | Da fare → Consegne |
 | Registro lavori (vista hub) | /consegne?screen=registro | ConsegneHub | /hub-consegne/snapshot | P | dentro Consegne |
-| Gestione completa legacy | /gestione | Oggi | /attivita, /consegne-amministrative | P | Da fare → (link interno hub) |
+| ~~Gestione completa legacy~~ | /gestione → /consegne | ~~Oggi~~ RIMOSSA | /attivita, /consegne-amministrative | P | rimossa: duplicato dell'hub Consegne (26 nov) |
 | Bacheca consegne amm. | /bacheca | ConsegneAmministrative | /consegne-amministrative | P | Da fare → Bacheca |
 | Dashboard | /dashboard | Dashboard | /dashboard, /consegne-amministrative/conteggio | P | Da fare → Dashboard |
 | Chat | /chat | ChatPage | /messages/* | P, Op | Da fare → Chat |

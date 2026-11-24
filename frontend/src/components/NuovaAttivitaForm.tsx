@@ -4,7 +4,7 @@ import { DictationMicButton } from './DictationMicButton';
 import { Plus } from 'lucide-react';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// FORM NUOVO ELEMENTO — usato in Oggi e dalla scheda paziente.
+// FORM NUOVO ELEMENTO — usato nell'hub Consegne e dalla scheda paziente.
 // Il "tipo" guida i campi: ricontatto (chi + quando), scadenza (data),
 // attesa di risposta (interlocutore + controllo), consegna (bacheca condivisa).
 // Azione richiesta: textarea ampia + dettatura vocale (DictationMicButton).
