@@ -437,13 +437,17 @@ function AppShell() {
                 <Search size={18} />
                 Ricerca globale
               </Link>
-              {/* — Panoramica — */}
-              <details className="nav-section" open={secOpen('/oggi','/dashboard','/chat','/verbali-equipe','/consegne','/archivio-email')}>
-              <summary className="nav-section-label">Panoramica</summary>
+              {/* — Da fare — */}
+              <details className="nav-section" open={secOpen('/oggi','/dashboard','/chat','/verbali-equipe','/consegne','/bacheca','/archivio-email')}>
+              <summary className="nav-section-label">Da fare</summary>
               <Link to="/consegne" className={isActive('/consegne') || isActive('/oggi') ? 'active' : ''} style={{ display: 'flex', alignItems: 'center' }}>
                 <ClipboardList size={18} />
                 Consegne e attività
                 <ConsegneBadge />
+              </Link>
+              <Link to="/bacheca" className={isActive('/bacheca') ? 'active' : ''}>
+                <ClipboardList size={18} />
+                Bacheca consegne
               </Link>
               <Link to="/dashboard" className={isActive('/dashboard') ? 'active' : ''}>
                 <LayoutDashboard size={18} />
@@ -465,9 +469,9 @@ function AppShell() {
               </Link>
 
               </details>
-              {/* — Persone e pratiche — */}
+              {/* — Pratiche — */}
               <details className="nav-section" open={secOpen('/patients','/pazienti-convenzione','/gestione-richieste','/telemedicina','/relazioni-firmate')}>
-              <summary className="nav-section-label">Persone e pratiche</summary>
+              <summary className="nav-section-label">Pratiche</summary>
               {!isConvenzione && (
                 <Link to="/patients" className={isActive('/patients') ? 'active' : ''}>
                   <Users size={18} />
@@ -561,11 +565,11 @@ function AppShell() {
               </Link>
               </details>
 
-              {/* — Impostazioni (solo admin) — */}
+              {/* — Strumenti (solo admin) — */}
               {user.role === 'admin' && (
                 <>
                   <details className="nav-section" open={secOpen('/siti-web','/gestione-utenti','/gestione-consensi-gdpr','/esportazione-siat')}>
-                  <summary className="nav-section-label">Impostazioni</summary>
+                  <summary className="nav-section-label">Strumenti</summary>
                   <Link to="/gestione-utenti" className={isActive('/gestione-utenti') ? 'active' : ''}>
                     <ShieldCheck size={18} />
                     Gestione Utenti
@@ -594,7 +598,7 @@ function AppShell() {
           {user && isPrivilegiato(user.role) && isOrganizzativa && (
             <>
               <details className="nav-section" open={secOpen('/oggi','/consegne')}>
-              <summary className="nav-section-label">Panoramica</summary>
+              <summary className="nav-section-label">Da fare</summary>
               <Link to="/consegne" className={isActive('/consegne') || isActive('/oggi') ? 'active' : ''} style={{ display: 'flex', alignItems: 'center' }}>
                 <ClipboardList size={18} />
                 Consegne e attività
@@ -615,7 +619,7 @@ function AppShell() {
 
               </details>
               <details className="nav-section" open={secOpen('/protocolli-procedure','/procedure','/protocolli','/modulistica','/checklist','/scheda-controllo','/storico-cliniche','/archivio-cartelle','/strumenti','/report-consegne','/gestione-contratti')}>
-              <summary className="nav-section-label">Procedure e materiali</summary>
+              <summary className="nav-section-label">Strumenti</summary>
               <Link to="/protocolli-procedure" className={isActive('/protocolli-procedure') ? 'active' : ''}>
                 <ClipboardList size={18} />
                 Protocolli e Procedure
@@ -660,7 +664,7 @@ function AppShell() {
                 Ricerca globale
               </Link>
               <details className="nav-section" open={secOpen('/oggi','/consegne','/archivio-email')}>
-              <summary className="nav-section-label">Panoramica</summary>
+              <summary className="nav-section-label">Da fare</summary>
               <Link to="/consegne" className={isActive('/consegne') || isActive('/oggi') ? 'active' : ''} style={{ display: 'flex', alignItems: 'center' }}>
                 <ClipboardList size={18} />
                 Consegne e attività
@@ -678,7 +682,7 @@ function AppShell() {
 
               </details>
               <details className="nav-section" open={secOpen('/badanti-intermediazione','/patients','/gestione-richieste','/archivi-intermediazione')}>
-              <summary className="nav-section-label">Persone e pratiche</summary>
+              <summary className="nav-section-label">Pratiche</summary>
               <Link to="/badanti-intermediazione" className={isActive('/badanti-intermediazione') ? 'active' : ''}>
                 <Users size={18} />
                 Calcolatore CCNL
@@ -737,7 +741,7 @@ function AppShell() {
               {user.role === 'admin' && (
                 <>
                   <details className="nav-section" open={secOpen('/siti-web','/gestione-utenti')}>
-                  <summary className="nav-section-label">Impostazioni</summary>
+                  <summary className="nav-section-label">Strumenti</summary>
                   <Link to="/gestione-utenti" className={isActive('/gestione-utenti') ? 'active' : ''}>
                     <ShieldCheck size={18} />
                     Gestione Utenti
@@ -850,6 +854,11 @@ function AppShell() {
 
           {/* Route condivise (tutti gli utenti autenticati) */}
           <Route path="/consegne" element={<ProtectedRoute><ConsegneHub /></ProtectedRoute>} />
+          {/* Alias Fase 1 — gruppi demo: vecchi URL restano validi, questi sono solo scorciatoie */}
+          <Route path="/da-fare" element={<Navigate to="/consegne" replace />} />
+          <Route path="/pratiche" element={<Navigate to="/patients" replace />} />
+          <Route path="/professionisti" element={<Navigate to="/staff" replace />} />
+          <Route path="/documenti" element={<Navigate to="/gestione-fatturazione" replace />} />
           <Route path="/bacheca" element={<ProtectedRoute><ConsegneAmministrative /></ProtectedRoute>} />
           <Route path="/archivio-email" element={<ProtectedRoute><ArchivioEmail /></ProtectedRoute>} />
           <Route path="/siti-web" element={<ProtectedRoute><SitiWeb /></ProtectedRoute>} />
