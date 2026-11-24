@@ -23,8 +23,10 @@ import {
   CheckCircle,
   UserX,
   Pencil,
+  MessageCircle,
 } from 'lucide-react';
 import WhatsAppDisponibilita from '../components/WhatsAppDisponibilita';
+import WhatsAppDisponibilitaMultipla from '../components/WhatsAppDisponibilitaMultipla';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Alert } from '../components/ui/Alert';
@@ -198,6 +200,11 @@ function Staff() {
   const [showDimissioniModal, setShowDimissioniModal] = useState(false);
   const [dimissioniStaff, setDimissioniStaff] = useState<StaffMember | null>(null);
   const [dimissioniForm, setDimissioniForm] = useState({ dataFine: '', motivazione: '' });
+  // Selezione multipla → WhatsApp disponibilità a più operatori
+  const [selezionatiWA, setSelezionatiWA] = useState<Set<string>>(new Set());
+  const [multiWhatsApp, setMultiWhatsApp] = useState(false);
+  const toggleSelezionatoWA = (id: string) =>
+    setSelezionatiWA(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
 
   useEffect(() => {
     loadStaff();
@@ -904,8 +911,19 @@ function Staff() {
         ) : (
           <ul>
             {filteredStaff.map((staff) => (
-              <li key={staff._id} className={`tw-border-l-4 ${!staff.active ? 'tw-opacity-60' : ''}`} style={{ borderLeftColor: getCategoryColor(staff.category) }}>
+              <li key={staff._id} className={`tw-border-l-4 ${!staff.active ? 'tw-opacity-60' : ''}`} style={{ borderLeftColor: selezionatiWA.has(staff._id) ? '#25d366' : getCategoryColor(staff.category) }}>
                 <div className="tw-flex tw-flex-wrap tw-justify-between tw-items-start tw-gap-4">
+                  <label
+                    className="tw-cursor-pointer tw-shrink-0 tw-pt-1"
+                    title="Seleziona per l'invio WhatsApp multiplo"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selezionatiWA.has(staff._id)}
+                      onChange={() => toggleSelezionatoWA(staff._id)}
+                      className="tw-w-[18px] tw-h-[18px] tw-accent-[#25d366] tw-cursor-pointer"
+                    />
+                  </label>
                   <div className="tw-flex-1" style={{ minWidth: 'min(260px, 100%)' }}>
                     <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-3 tw-mb-2">
                       <strong className="tw-text-[1.05rem]">
@@ -1133,6 +1151,31 @@ function Staff() {
           </ul>
         )}
       </div>
+
+      {/* Barra selezione multipla → WhatsApp */}
+      {selezionatiWA.size > 0 && (
+        <div className="tw-fixed tw-bottom-4 tw-left-1/2 tw--translate-x-1/2 tw-z-[900] tw-bg-slate-900 tw-text-white tw-rounded-xl tw-px-4 tw-py-2.5 tw-flex tw-items-center tw-gap-3 tw-shadow-2xl tw-flex-wrap tw-justify-center">
+          <span className="tw-text-[0.88rem] tw-font-bold">{selezionatiWA.size} professionist{selezionatiWA.size === 1 ? 'a selezionata' : 'i selezionati'}</span>
+          <button
+            type="button"
+            onClick={() => setMultiWhatsApp(true)}
+            className="tw-bg-[#25d366] tw-text-white tw-border-0 tw-rounded-lg tw-px-3.5 tw-py-2 tw-text-[0.85rem] tw-font-extrabold tw-cursor-pointer tw-flex tw-items-center tw-gap-1.5"
+          >
+            <MessageCircle size={16} /> Chiedi disponibilità a tutti
+          </button>
+          <button type="button" onClick={() => setSelezionatiWA(new Set())}
+            className="tw-bg-transparent tw-text-slate-400 tw-border-0 tw-cursor-pointer tw-text-[0.82rem] tw-underline">
+            Deseleziona
+          </button>
+        </div>
+      )}
+
+      {multiWhatsApp && (
+        <WhatsAppDisponibilitaMultipla
+          destinatari={filteredStaff.filter(s => selezionatiWA.has(s._id)).map(s => ({ id: s._id, nome: `${s.firstName} ${s.lastName}`, phone: s.phone }))}
+          onClose={() => { setMultiWhatsApp(false); setSelezionatiWA(new Set()); }}
+        />
+      )}
 
       <Modal isOpen={Boolean(staffInModifica)} onClose={() => setStaffInModifica(null)} title="Modifica dati operatore" size="lg">
         {staffInModifica && <form onSubmit={salvaModificaStaff} className="tw-grid tw-gap-3.5">

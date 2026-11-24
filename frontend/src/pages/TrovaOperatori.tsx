@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api/api';
-import { Search, MapPin, UserCheck, Calendar, AlertTriangle, X } from 'lucide-react';
+import { Search, MapPin, UserCheck, Calendar, AlertTriangle, X, MessageCircle } from 'lucide-react';
 import WhatsAppDisponibilita from '../components/WhatsAppDisponibilita';
+import WhatsAppDisponibilitaMultipla from '../components/WhatsAppDisponibilitaMultipla';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TROVA OPERATORI PER ZONA — motore di ricerca unificato per tutte le aree.
@@ -82,6 +83,12 @@ export default function TrovaOperatori() {
   const [dataColloquio, setDataColloquio] = useState('');
   const [modalitaColloquio, setModalitaColloquio] = useState('');
   const [salvando, setSalvando] = useState(false);
+
+  // Selezione multipla → invio WhatsApp disponibilità a più operatori
+  const [selezionati, setSelezionati] = useState<Set<string>>(new Set());
+  const [multiWhatsApp, setMultiWhatsApp] = useState(false);
+  const toggleSelezionato = (id: string) =>
+    setSelezionati(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
 
   const cerca = async () => {
     setLoading(true);
@@ -292,7 +299,19 @@ export default function TrovaOperatori() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {risultati.map(op => (
-          <div key={op._id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 16px', display: 'flex', gap: '14px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          <div key={op._id} style={{ background: '#fff', border: `1px solid ${selezionati.has(op._id) ? '#25d366' : '#e2e8f0'}`, borderRadius: '10px', padding: '12px 16px', display: 'flex', gap: '14px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            <label
+              title="Seleziona per l'invio WhatsApp multiplo"
+              onClick={e => e.stopPropagation()}
+              style={{ paddingTop: '4px', cursor: 'pointer', flexShrink: 0 }}
+            >
+              <input
+                type="checkbox"
+                checked={selezionati.has(op._id)}
+                onChange={() => toggleSelezionato(op._id)}
+                style={{ width: '18px', height: '18px', accentColor: '#25d366', cursor: 'pointer' }}
+              />
+            </label>
             <div style={{ flex: 1, minWidth: '220px' }}>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <strong style={{ fontSize: '0.95rem' }}>{op.nome}</strong>
@@ -337,6 +356,32 @@ export default function TrovaOperatori() {
           </div>
         ))}
       </div>
+
+      {/* Barra selezione multipla → WhatsApp */}
+      {selezionati.size > 0 && (
+        <div style={{ position: 'fixed', bottom: '16px', left: '50%', transform: 'translateX(-50%)', zIndex: 900, background: '#0f172a', color: '#fff', borderRadius: '12px', padding: '10px 16px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 8px 30px rgba(0,0,0,0.35)', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <span style={{ fontSize: '0.88rem', fontWeight: 700 }}>{selezionati.size} professionist{selezionati.size === 1 ? 'a selezionata' : 'i selezionati'}</span>
+          <button
+            type="button"
+            onClick={() => setMultiWhatsApp(true)}
+            style={{ background: '#25d366', color: '#fff', border: 'none', borderRadius: '8px', padding: '9px 14px', fontSize: '0.85rem', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+          >
+            <MessageCircle size={16} /> Chiedi disponibilità a tutti
+          </button>
+          <button type="button" onClick={() => setSelezionati(new Set())}
+            style={{ background: 'transparent', color: '#94a3b8', border: 'none', cursor: 'pointer', fontSize: '0.82rem', textDecoration: 'underline' }}>
+            Deseleziona
+          </button>
+        </div>
+      )}
+
+      {multiWhatsApp && (
+        <WhatsAppDisponibilitaMultipla
+          destinatari={risultati.filter(op => selezionati.has(op._id)).map(op => ({ id: op._id, nome: op.nome, phone: op.phone }))}
+          contesto={contesto.praticaLabel ? `per la pratica ${contesto.praticaLabel}` : undefined}
+          onClose={() => { setMultiWhatsApp(false); setSelezionati(new Set()); }}
+        />
+      )}
 
       {/* Modal proposta */}
       {modalProposta && (

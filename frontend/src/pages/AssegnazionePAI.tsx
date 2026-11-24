@@ -2,10 +2,11 @@ import { useState, useCallback, lazy, Suspense } from 'react';
 import api from '../api/api';
 import { useAuth } from '../context/AuthContext';
 import { useModalita } from '../context/ModalitaContext';
-import { Search, MapPin, User, CheckCircle, Building2, ClipboardList, ShieldOff } from 'lucide-react';
+import { Search, MapPin, User, CheckCircle, Building2, ClipboardList, ShieldOff, MessageCircle } from 'lucide-react';
 
 const MappaZona = lazy(() => import('../components/MappaZona'));
 import WhatsAppDisponibilita from '../components/WhatsAppDisponibilita';
+import WhatsAppDisponibilitaMultipla from '../components/WhatsAppDisponibilitaMultipla';
 
 // ─── Tipi ─────────────────────────────────────────────────────────────────────
 interface Paziente {
@@ -93,6 +94,11 @@ export default function AssegnazionePAI() {
   const [loadingZona, setLoadingZona] = useState(false);
   const [operatoreSelezionato, setOperatoreSelezionato] = useState<OperatoreInZona | null>(null);
   const [schedaOperatore, setSchedaOperatore] = useState<OperatoreInZona | null>(null);
+  // Selezione multipla → WhatsApp disponibilità a più operatori
+  const [selezionatiWA, setSelezionatiWA] = useState<Set<string>>(new Set());
+  const [multiWhatsApp, setMultiWhatsApp] = useState(false);
+  const toggleSelezionatoWA = (id: string) =>
+    setSelezionatiWA(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
   // Incarichi già attivi sul paziente selezionato (chi è stato assegnato)
   const [incarichiPaziente, setIncarichiPaziente] = useState<{ _id: string; task: string; date: string; status: string; staff?: { firstName: string; lastName: string; role?: string } | null }[]>([]);
 
@@ -473,16 +479,46 @@ export default function AssegnazionePAI() {
                 </div>
               )}
 
+              {/* Selezione multipla → WhatsApp */}
+              {selezionatiWA.size > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#0f172a', color: '#fff', borderRadius: '8px', padding: '8px 10px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 700 }}>{selezionatiWA.size} selezionat{selezionatiWA.size === 1 ? 'o' : 'i'}</span>
+                  <button
+                    type="button"
+                    onClick={() => setMultiWhatsApp(true)}
+                    style={{ background: '#25d366', color: '#fff', border: 'none', borderRadius: '6px', padding: '6px 10px', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
+                  >
+                    <MessageCircle size={14} /> Disponibilità a tutti
+                  </button>
+                  <button type="button" onClick={() => setSelezionatiWA(new Set())}
+                    style={{ background: 'transparent', color: '#94a3b8', border: 'none', cursor: 'pointer', fontSize: '0.75rem', textDecoration: 'underline' }}>
+                    Deseleziona
+                  </button>
+                </div>
+              )}
               <div className="op-list" style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '380px', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
                 {operatoriVisualizzati.map((op, i) => (
+                  <div key={op._id} style={{ display: 'flex', alignItems: 'stretch', gap: '6px' }}>
+                  <label
+                    title="Seleziona per l'invio WhatsApp multiplo"
+                    onClick={e => e.stopPropagation()}
+                    style={{ display: 'flex', alignItems: 'center', padding: '0 4px', cursor: 'pointer', flexShrink: 0 }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selezionatiWA.has(op._id)}
+                      onChange={() => toggleSelezionatoWA(op._id)}
+                      style={{ width: '17px', height: '17px', accentColor: '#25d366', cursor: 'pointer' }}
+                    />
+                  </label>
                   <button
-                    key={op._id}
                     type="button"
                     onClick={() => setSchedaOperatore(op)}
                     style={{
+                      flex: 1, minWidth: 0,
                       textAlign: 'left', padding: '10px 12px', borderRadius: '8px', cursor: 'pointer',
-                      background: operatoreSelezionato?._id === op._id ? '#f0fdf4' : '#f8fafc',
-                      border: `1px solid ${operatoreSelezionato?._id === op._id ? '#059669' : '#e2e8f0'}`,
+                      background: selezionatiWA.has(op._id) ? '#f0fdf4' : operatoreSelezionato?._id === op._id ? '#f0fdf4' : '#f8fafc',
+                      border: `1px solid ${selezionatiWA.has(op._id) ? '#25d366' : operatoreSelezionato?._id === op._id ? '#059669' : '#e2e8f0'}`,
                       borderLeft: `4px solid ${COLORI_CATEGORIA[op.category] || '#059669'}`,
                     }}
                   >
@@ -504,6 +540,7 @@ export default function AssegnazionePAI() {
                       <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '1px', marginLeft: '26px' }}>🏠 {op.domicilioPartenza}</div>
                     )}
                   </button>
+                  </div>
                 ))}
               </div>
               <div style={{ marginTop: '12px', textAlign: 'center' }}>
@@ -747,6 +784,14 @@ export default function AssegnazionePAI() {
           </div>
         );
       })()}
+
+      {multiWhatsApp && (
+        <WhatsAppDisponibilitaMultipla
+          destinatari={operatoriVisualizzati.filter(o => selezionatiWA.has(o._id)).map(o => ({ id: o._id, nome: `${o.firstName} ${o.lastName}`, phone: o.phone }))}
+          contesto={pazienteSelezionato ? `per un incarico di assistenza presso ${pazienteSelezionato.firstName} ${pazienteSelezionato.lastName} (${pazienteSelezionato.address})` : undefined}
+          onClose={() => { setMultiWhatsApp(false); setSelezionatiWA(new Set()); }}
+        />
+      )}
     </section>
   );
 }
