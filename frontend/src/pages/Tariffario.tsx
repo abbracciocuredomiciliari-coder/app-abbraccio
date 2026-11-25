@@ -139,10 +139,13 @@ export default function Tariffario() {
   const formatEuro = (n: number) => `€ ${n.toFixed(2)}`;
 
   // Incongruenze fra unità, importo e note — segnalate, mai corrette da sole.
+  const canoniche = new Set(UNITA_MISURA.map(u => u.value));
   const incongruenze = (v: VoceTariffario): string[] => {
     const w: string[] = [];
+    const u = (v.unitaMisura || '').trim();
     if (!(v.prezzo > 0)) w.push('prezzo da definire');
-    if (v.prezzo > 0 && !v.unitaMisura) w.push('unità non impostata');
+    if (v.prezzo > 0 && !u) w.push('unità non impostata');
+    else if (u && !canoniche.has(u.toLowerCase())) w.push(`unità non standard "${u}"`);
     if (v.promoAttiva && !(v.prezzoPromo && v.prezzoPromo > 0)) w.push('promo attiva senza importo');
     if (v.promoAttiva && v.prezzoPromo && v.prezzoPromo >= v.prezzo) w.push('promo non inferiore al listino');
     const notaPrezzo = (v.note || '').match(/€\s*([\d.,]+)/);

@@ -12,12 +12,13 @@ export function unitaLabel(u?: string | null): string {
     case '2 organi': return 'per 2 organi';
     case 'a km': return 'al km';
     case 'giornata': return 'a giornata';
+    case 'al giorno': return 'al giorno';
     case 'notte': return 'a notte';
     case 'settimana': return 'a settimana';
     case 'mese': return 'al mese';
     case 'pacchetto': return 'a pacchetto';
     case 'forfait': return 'a forfait';
-    default: return u ? `per ${u}` : '';
+    default: return u || '';
   }
 }
 
