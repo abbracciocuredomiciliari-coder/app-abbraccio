@@ -435,7 +435,7 @@ function AppShell() {
                 Ricerca globale
               </Link>
               {/* — Da fare — */}
-              <details className="nav-section" open={secOpen('/oggi','/dashboard','/chat','/verbali-equipe','/consegne','/bacheca','/archivio-email')}>
+              <details className="nav-section" open={secOpen('/oggi','/dashboard','/consegne','/bacheca')}>
               <summary className="nav-section-label">Da fare</summary>
               <Link to="/consegne" className={isActive('/consegne') || isActive('/oggi') ? 'active' : ''} style={{ display: 'flex', alignItems: 'center' }}>
                 <ClipboardList size={18} />
@@ -450,6 +450,11 @@ function AppShell() {
                 <LayoutDashboard size={18} />
                 Dashboard
               </Link>
+
+              </details>
+              {/* — Comunicazioni — archivi chat, email e riunioni in un posto solo */}
+              <details className="nav-section" open={secOpen('/chat','/archivio-email','/verbali-equipe')}>
+              <summary className="nav-section-label">Comunicazioni</summary>
               <Link to="/chat" className={isActive('/chat') ? 'active' : ''} style={{ display: 'flex', alignItems: 'center' }}>
                 <MessageCircle size={18} />
                 Chat operatore
@@ -662,12 +667,22 @@ function AppShell() {
                 <Search size={18} />
                 Ricerca globale
               </Link>
-              <details className="nav-section" open={secOpen('/oggi','/consegne','/archivio-email')}>
+              <details className="nav-section" open={secOpen('/oggi','/consegne')}>
               <summary className="nav-section-label">Da fare</summary>
               <Link to="/consegne" className={isActive('/consegne') || isActive('/oggi') ? 'active' : ''} style={{ display: 'flex', alignItems: 'center' }}>
                 <ClipboardList size={18} />
                 Consegne e attività
                 <ConsegneBadge />
+              </Link>
+
+              </details>
+              {/* — Comunicazioni — */}
+              <details className="nav-section" open={secOpen('/chat','/archivio-email')}>
+              <summary className="nav-section-label">Comunicazioni</summary>
+              <Link to="/chat" className={isActive('/chat') ? 'active' : ''} style={{ display: 'flex', alignItems: 'center' }}>
+                <MessageCircle size={18} />
+                Chat operatore
+                <ChatBadge />
               </Link>
               <Link to="/archivio-email" className={isActive('/archivio-email') ? 'active' : ''} style={{ display: 'flex', alignItems: 'center' }}>
                 <Mail size={18} />

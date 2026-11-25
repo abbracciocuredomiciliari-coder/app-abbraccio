@@ -53,27 +53,44 @@ async function raccogliRighe(filtroOrigine?: string): Promise<any[]> {
       const prevIds = docs.filter((d: any) => d.tipo === 'preventivo').map((d: any) => d._id);
       const fattureDaPrev = prevIds.length
         ? await DocumentoFatturazione.find({ tipo: 'fattura', documentoOrigineId: { $in: prevIds } })
-            .select('documentoOrigineId numero pagamento totale data').lean()
+            .select('documentoOrigineId numero stato pagamento totale data').lean()
         : [];
-      const fattPerPrev = new Map(fattureDaPrev.map((f: any) => [String(f.documentoOrigineId), f]));
+      // Un preventivo può avere più fatture collegate (es. riemissione dopo
+      // annullamento): conservo TUTTE le fatture per distinguere "già
+      // fatturato" (attiva), "annullata → da verificare", "multiple → incerto".
+      const fattPerPrev = new Map<string, any[]>();
+      fattureDaPrev.forEach((f: any) => {
+        const k = String(f.documentoOrigineId);
+        if (!fattPerPrev.has(k)) fattPerPrev.set(k, []);
+        fattPerPrev.get(k)!.push(f);
+      });
       docs.forEach((d: any) => {
         const orig = d.tipoDocumentoFiscale === 'nota_credito' ? 'nota_credito' : d.tipo;
         if (origine && orig !== origine) return;
-        const fatt = d.tipo === 'preventivo' ? fattPerPrev.get(String(d._id)) as any : undefined;
-        const incassi = (fatt || d).pagamento?.incassi || [];
+        const fatture = d.tipo === 'preventivo' ? (fattPerPrev.get(String(d._id)) || []) : [];
+        const fattAttive = fatture.filter((f: any) => f.stato !== 'annullato');
+        const fatt = (fattAttive[0] || fatture[0]) as any;
+        const incassi = (fattAttive[0] || d).pagamento?.incassi || [];
         righe.push({
           id: String(d._id), origine: orig, area: areaDiDocumento(d),
           numero: d.numero, soggetto: `${d.patient?.firstName || ''} ${d.patient?.lastName || ''}`.trim() || '—',
           data: d.data, totale: d.totale,
           statoDoc: d.stato, dataTrasmissione: d.dataTrasmissione,
           statoPagamento: d.tipo === 'preventivo'
-            ? (fatt ? (fatt.pagamento?.stato || 'da_incassare') : undefined)
+            ? (fattAttive[0] ? (fattAttive[0].pagamento?.stato || 'da_incassare') : undefined)
             : (d.pagamento?.stato || (d.tipo === 'fattura' ? 'da_incassare' : undefined)),
-          scadenzaPagamento: (fatt || d).pagamento?.scadenza,
+          scadenzaPagamento: (fattAttive[0] || d).pagamento?.scadenza,
           incassato: incassi.reduce((s: number, i: any) => s + (i.importo || 0), 0),
           praticaTipo: 'paziente', praticaId: String(d.patient?._id || ''),
           collegato: d.documentoOrigineId ? String(d.documentoOrigineId) : (fatt ? String(fatt._id) : undefined),
-          nota: fatt ? `Fatturato con ${fatt.numero}` : undefined,
+          nota: fattAttive[0]
+            ? (fattAttive.length > 1 ? `Fatturato con ${fattAttive[0].numero} (+${fattAttive.length - 1} altre — verifica)` : `Fatturato con ${fattAttive[0].numero}`)
+            : fatt ? `Collegata ${fatt.numero} ANNULLATA — verifica` : undefined,
+          // Vista preventivi: accettazione, stato fatturazione reale, segnali
+          accettato: d.tipo === 'preventivo' ? !!d.accettazione?.accettato : undefined,
+          fatturato: d.tipo === 'preventivo' ? fattAttive.length > 0 : undefined,
+          verificaFattura: d.tipo === 'preventivo' && (fattAttive.length > 1 || (fatture.length > 0 && fattAttive.length === 0)),
+          fatture: d.tipo === 'preventivo' && fatture.length ? fatture.map((f: any) => ({ numero: f.numero, stato: f.stato })) : undefined,
           cfMancante: d.tipo === 'fattura' && !d.patient?.codiceFiscale,
           aggiornatoIl: d.updatedAt, creatoIl: d.createdAt,
         });
@@ -524,11 +541,26 @@ router.post('/commercialista/consegne', authenticateToken, authorizeRole(...RUOL
   }
 });
 
-// GET /api/amministrazione/commercialista/consegne — registro consegne
+// GET /api/amministrazione/commercialista/consegne — registro consegne.
+// Ogni voce porta `nuoviDopo`: quanti documenti dello stesso periodo/aree/tipi
+// sono stati creati DOPO la preparazione (il pacchetto va rigenerato).
 router.get('/commercialista/consegne', authenticateToken, authorizeRole(...RUOLI_AMM), async (_req: Request, res: Response) => {
   try {
     const consegne = await ConsegnaCommercialista.find().select('-documenti').sort({ preparataIl: -1 }).limit(50).lean();
-    return res.json(consegne);
+    if (consegne.length === 0) return res.json(consegne);
+    const righe = await raccogliRighe();
+    const conNuovi = consegne.map((c: any) => {
+      const dal = c.periodoDal ? c.periodoDal.toISOString().slice(0, 10) : undefined;
+      const al = c.periodoAl ? c.periodoAl.toISOString().slice(0, 10) : undefined;
+      const nuoviDopo = righe.filter(r =>
+        (!c.aree?.length || c.aree.includes(r.area)) &&
+        (c.tipologie || []).includes(r.origine) &&
+        inPeriodo(r.data, dal, al) &&
+        r.creatoIl && new Date(r.creatoIl) > new Date(c.preparataIl)
+      ).length;
+      return { ...c, nuoviDopo };
+    });
+    return res.json(conNuovi);
   } catch (error: any) {
     return res.status(500).json({ message: 'Errore caricamento consegne', error: error.message });
   }

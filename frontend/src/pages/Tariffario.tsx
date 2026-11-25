@@ -3,6 +3,7 @@ import api from '../api/api';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/Button';
 import { Tag, Plus, Pencil, Trash2, Check, X, Search } from 'lucide-react';
+import { unitaLabel } from '../utils/unitaMisura';
 
 interface VoceTariffario {
   _id: string;
@@ -37,6 +38,7 @@ const UNITA_MISURA = [
   { value: 'notte', label: 'notte' },
   { value: 'settimana', label: 'settimana' },
   { value: 'mese', label: 'mese' },
+  { value: 'pacchetto', label: 'pacchetto' },
   { value: 'forfait', label: 'forfait' },
 ];
 
@@ -135,6 +137,18 @@ export default function Tariffario() {
   };
 
   const formatEuro = (n: number) => `€ ${n.toFixed(2)}`;
+
+  // Incongruenze fra unità, importo e note — segnalate, mai corrette da sole.
+  const incongruenze = (v: VoceTariffario): string[] => {
+    const w: string[] = [];
+    if (!(v.prezzo > 0)) w.push('prezzo da definire');
+    if (v.prezzo > 0 && !v.unitaMisura) w.push('unità non impostata');
+    if (v.promoAttiva && !(v.prezzoPromo && v.prezzoPromo > 0)) w.push('promo attiva senza importo');
+    if (v.promoAttiva && v.prezzoPromo && v.prezzoPromo >= v.prezzo) w.push('promo non inferiore al listino');
+    const notaPrezzo = (v.note || '').match(/€\s*([\d.,]+)/);
+    if (notaPrezzo && Math.abs(parseFloat(notaPrezzo[1].replace(',', '.')) - v.prezzo) > 0.004) w.push('la nota riporta un importo diverso');
+    return w;
+  };
   const formatData = (d?: string) => { try { return d ? new Date(d).toLocaleDateString('it-IT') : '—'; } catch { return '—'; } };
 
   if (loading) return <section><p style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>⏳ Caricamento tariffario...</p></section>;
@@ -189,16 +203,23 @@ export default function Tariffario() {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map(v => (
+                  {items.map(v => {
+                    const warn = incongruenze(v);
+                    return (
                     <tr key={v._id} style={{ borderBottom: '1px solid #f1f5f9', opacity: v.attivo ? 1 : 0.45 }}>
                       <td style={{ padding: '10px 14px' }}>
                         <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{v.nome}</div>
                         {v.note && <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>{v.note}</div>}
                         {!v.attivo && <span style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 700 }}>DISATTIVATA</span>}
                         {v.attivo && v.promoAttiva && v.prezzoPromo && <span style={{ fontSize: '0.72rem', color: '#b91c1c', fontWeight: 700 }}>🏷 IN PROMOZIONE nel calcolatore online</span>}
+                        {warn.length > 0 && (
+                          <div style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: 700, marginTop: '2px' }} title="Incongruenza da verificare — il prezzo non viene corretto automaticamente">
+                            ⚠ {warn.join(' · ')}
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '10px 14px', fontSize: '0.85rem', color: '#64748b' }}>
-                        {v.unitaMisura || '—'}
+                        {unitaLabel(v.unitaMisura) || '—'}
                         {v.storicoPrezzi && v.storicoPrezzi.length > 0 && (
                           <div
                             title={v.storicoPrezzi.map(s => `€ ${s.prezzo.toFixed(2)} · dal ${formatData(s.dal)} al ${formatData(s.al)}`).join('\n')}
@@ -226,7 +247,7 @@ export default function Tariffario() {
                             style={{ fontWeight: 700, color: cat.color, cursor: puoGestire ? 'pointer' : 'default' }}
                             title={puoGestire ? 'Clic per modificare il prezzo' : ''}
                           >
-                            {formatEuro(v.prezzo)}
+                            {v.prezzo > 0 ? formatEuro(v.prezzo) : <span style={{ color: '#b45309', fontSize: '0.78rem' }}>da definire</span>}
                           </span>
                         )}
                       </td>
@@ -262,7 +283,8 @@ export default function Tariffario() {
                         </td>
                       )}
                     </tr>
-                  ))}
+                  );
+                  })}
                 </tbody>
               </table>
             </div>

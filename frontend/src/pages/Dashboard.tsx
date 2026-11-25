@@ -265,8 +265,8 @@ function Dashboard() {
     },
     ...(isPrivilegiato ? [{
       title: 'Pazienti assegnati',
-      subtitle: `${assignmentCounts.in_attesa} in attesa · ${assignmentCounts.accettato} accettati`,
-      value: assignmentCounts.in_attesa,
+      subtitle: `${assignmentCounts.in_attesa} in attesa di risposta · ${assignmentCounts.accettato} accettati${assignmentCounts.rifiutato ? ` · ${assignmentCounts.rifiutato} rifiutati` : ''}`,
+      value: assignmentCounts.in_attesa + assignmentCounts.accettato,
       alert: assignmentCounts.in_attesa > 0 ? 'danger' as const : undefined,
       icon: ClipboardList,
       color: assignmentCounts.in_attesa > 0 ? '#dc2626' : 'var(--brand-600)',

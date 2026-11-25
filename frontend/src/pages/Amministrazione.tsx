@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import api from '../api/api';
 import { Plus, Euro, Send, Paperclip, AlertTriangle, RefreshCw, FileDown, Receipt, Archive, ClipboardList, Calculator, Tag, Inbox, ArrowRight, CheckCircle2 } from 'lucide-react';
 import ContrattiIntermediazionePanel from '../components/ContrattiIntermediazionePanel';
@@ -30,6 +30,10 @@ interface Riga {
   praticaTipo?: string;
   praticaId?: string;
   praticaLabel?: string;
+  accettato?: boolean;
+  fatturato?: boolean;
+  verificaFattura?: boolean;
+  fatture?: { numero: string; stato: string }[];
   aggiornatoIl?: string;
 }
 
@@ -89,7 +93,9 @@ export default function Amministrazione() {
   const [commDal, setCommDal] = useState(`${new Date().getFullYear()}-01-01`);
   const [commAl, setCommAl] = useState(new Date().toISOString().slice(0, 10));
   const [commAree, setCommAree] = useState<string[]>([]);
-  const [commOrigini, setCommOrigini] = useState<string[]>([]);
+  // Default: solo documenti contabili. Preventivi e invii sono un'opzione
+  // aggiuntiva esplicita (non sono documenti fiscali).
+  const [commOrigini, setCommOrigini] = useState<string[]>(['fattura', 'nota_credito', 'fattura_ricevuta', 'ritenuta']);
   const [anteprima, setAnteprima] = useState<{ totaleDocumenti: number; perOrigine: Record<string, number>; anomalie: string[]; ultimaConsegna?: any } | null>(null);
   const [consegne, setConsegne] = useState<any[]>([]);
   const [diff, setDiff] = useState<{ consegnaId: string; nuovi: any[]; modificati: any[] } | null>(null);
@@ -100,10 +106,12 @@ export default function Amministrazione() {
   const [cafRighe, setCafRighe] = useState<any[] | null>(null);
   const [cafLoading, setCafLoading] = useState(false);
   const [cafBusy, setCafBusy] = useState<string | null>(null);
+  const [vistaPrev, setVistaPrev] = useState<'attesa' | 'accettati' | 'fatturati' | 'rifiutati'>('attesa');
   // ── Dettaglio laterale documento ──
   const [dettaglio, setDettaglio] = useState<Riga | null>(null);
 
   // ── Sezione corrente nel router: sopravvive al ritorno dal dettaglio ──
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const sezione = (searchParams.get('sezione') || 'panoramica') as Sezione;
   const setSezione = (s: Sezione) => {
@@ -163,9 +171,19 @@ export default function Amministrazione() {
     }
   }, [righe, sezione, filtri.origine]);
 
-  const conteggioControlli = controlli
-    ? (controlli.totale ?? Object.values(controlli).reduce((s: number, v: any) => s + (Array.isArray(v) ? v.length : 0), 0))
-    : 0;
+  // Tre insiemi distinti, mai sommati: controlli ancora da prendere in carico,
+  // controlli già coperti da una lavorazione, lavorazioni aperte (cose da fare).
+  // 'lavorazioniScadute' è una categoria di lavorazioni, non di controlli.
+  const { controlliDaVerificare, controlliInLavorazione } = useMemo(() => {
+    let daVerificare = 0, inLavorazione = 0;
+    if (controlli) {
+      Object.entries(controlli).forEach(([k, v]) => {
+        if (k === 'totale' || k === 'lavorazioniScadute' || !Array.isArray(v)) return;
+        (v as any[]).forEach(it => { it.attivitaAperta ? inLavorazione++ : daVerificare++; });
+      });
+    }
+    return { controlliDaVerificare: daVerificare, controlliInLavorazione: inLavorazione };
+  }, [controlli]);
 
   const registraIncasso = async (r: Riga) => {
     const residuo = (r.totale || 0) - (r.incassato || 0);
@@ -226,8 +244,11 @@ export default function Amministrazione() {
     if (!titolo) return;
     const scadenza = window.prompt('Scadenza (YYYY-MM-DD):', new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
     try {
-      await api.post(`/amministrazione/documenti-emessi/${r.id}/apri-attivita`, { titolo: titolo.trim(), scadenza: scadenza || undefined });
-      alert('Attività creata: la trovi in "Oggi" con responsabile e scadenza.');
+      const res = await api.post(`/amministrazione/documenti-emessi/${r.id}/apri-attivita`, { titolo: titolo.trim(), scadenza: scadenza || undefined });
+      const att = res.data?.attivita || res.data;
+      if (res.data?.giaPresente) alert('Esiste già una lavorazione aperta su questo documento: ti porto a quella.');
+      if (att?._id) navigate(`/consegne?screen=detail&itemKey=attivita:${att._id}`);
+      else navigate('/consegne');
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore creazione attività');
     }
@@ -241,9 +262,9 @@ export default function Amministrazione() {
         praticaTipo: item.praticaTipo, praticaId: item.praticaId,
         scadenza: scadenza || undefined,
       });
-      alert(res.data?.giaPresente
-        ? 'Esiste già una lavorazione aperta su questo oggetto: la trovi in "Oggi".'
-        : 'Lavorazione creata: la trovi in "Oggi" con responsabile e scadenza.');
+      const att = res.data?.attivita || res.data;
+      if (res.data?.giaPresente) alert('Esiste già una lavorazione aperta su questo oggetto: ti porto a quella.');
+      if (att?._id) navigate(`/consegne?screen=detail&itemKey=attivita:${att._id}`);
       await carica();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore creazione attività');
@@ -329,6 +350,16 @@ export default function Amministrazione() {
     if (modalita === null) return;
     try {
       await api.patch(`/amministrazione/commercialista/consegne/${c._id}`, { stato: 'consegnata', modalitaConsegna: modalita.trim() || undefined });
+      await caricaAnteprima();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore aggiornamento consegna');
+    }
+  };
+
+  const marcaVerificata = async (c: any) => {
+    if (!window.confirm('Confermare che il commercialista ha verificato il pacchetto?')) return;
+    try {
+      await api.patch(`/amministrazione/commercialista/consegne/${c._id}`, { stato: 'verificata' });
       await caricaAnteprima();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore aggiornamento consegna');
@@ -501,6 +532,8 @@ export default function Amministrazione() {
                 </td>
                 <td style={{ textAlign: 'center' }}>
                   {r.statoDoc && <span className="ab-badge ab-badge--neutral">{r.statoDoc}{r.dataTrasmissione ? ' · trasm.' : ''}</span>}
+                  {r.accettato && <div><span className="ab-badge" style={{ background: '#dcfce7', color: '#166534', fontSize: '0.7rem' }}>accettato</span></div>}
+                  {r.verificaFattura && <div><span className="ab-badge ab-badge--warning" style={{ fontSize: '0.7rem' }} title="Collegamento preventivo→fattura incerto o fattura annullata">⚠ verifica</span></div>}
                 </td>
                 <td style={{ textAlign: 'center' }}>
                   {stPag ? (
@@ -700,9 +733,9 @@ export default function Amministrazione() {
                 <div className="ab-kpi-foot">IVA addebitata sulle fatture emesse (escl. annullate e note di credito)</div>
               </button>
               <button type="button" className="ab-kpi" onClick={() => setSezione('documenti')}>
-                <div className="ab-kpi-label">Bollo da versare</div>
+                <div className="ab-kpi-label">Bollo addebitato</div>
                 <div className="ab-kpi-value">{conteggi ? euro(conteggi.bolloFatture) : '—'}</div>
-                <div className="ab-kpi-foot">imposta di bollo €2 addebitata su fatture e note di credito</div>
+                <div className="ab-kpi-foot">imposta di bollo €2 addebitata ai clienti su fatture e note di credito</div>
               </button>
               <button type="button" className="ab-kpi ab-kpi--warn" onClick={() => setSezione('incassi')}>
                 <div className="ab-kpi-label">Da incassare</div>
@@ -719,19 +752,29 @@ export default function Amministrazione() {
                 <div className="ab-kpi-value">{conteggi ? conteggi.fattureScadute : '—'}</div>
                 <div className="ab-kpi-foot">incassi oltre la data di scadenza</div>
               </button>
+              <button type="button" className="ab-kpi ab-kpi--danger" onClick={() => setSezione('lavorazioni')}>
+                <div className="ab-kpi-label">Controlli da verificare</div>
+                <div className="ab-kpi-value">{conteggi ? controlliDaVerificare : '—'}</div>
+                <div className="ab-kpi-foot">segnalazioni senza lavorazione aperta</div>
+              </button>
               <button type="button" className="ab-kpi" onClick={() => setSezione('lavorazioni')}>
-                <div className="ab-kpi-label">Controlli e lavorazioni</div>
-                <div className="ab-kpi-value">{conteggioControlli + lavorazioni.length}</div>
-                <div className="ab-kpi-foot">{conteggioControlli} controlli · {lavorazioni.length} lavorazioni aperte</div>
+                <div className="ab-kpi-label">Lavorazioni aperte</div>
+                <div className="ab-kpi-value">{conteggi ? lavorazioni.length : '—'}</div>
+                <div className="ab-kpi-foot">compiti back office in corso</div>
+              </button>
+              <button type="button" className="ab-kpi" onClick={() => setSezione('lavorazioni')}>
+                <div className="ab-kpi-label">Controlli in lavorazione</div>
+                <div className="ab-kpi-value">{conteggi ? controlliInLavorazione : '—'}</div>
+                <div className="ab-kpi-foot">segnalazioni già prese in carico</div>
               </button>
             </div>
             <p style={{ fontSize: '0.75rem', color: 'var(--gray-500)', margin: '-10px 0 20px' }}>
               Valori sull'intero archivio autorizzato (non solo la pagina visibile). «Incassato» = somma degli incassi registrati sulle fatture; «Da incassare/da pagare» = residuo su documenti non saldati; «Scadute» = scadenza incasso/pagamento superata.
             </p>
 
-            {conteggioControlli > 0 && (
+            {controlliDaVerificare > 0 && (
               <div className="ab-notice ab-notice--danger" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                <span>⚠ {conteggioControlli} controlli amministrativi in sospeso (numerazioni, dati fiscali, scadenze).</span>
+                <span>⚠ {controlliDaVerificare} controlli amministrativi da verificare (numerazioni, dati fiscali, scadenze){controlliInLavorazione > 0 ? ` — altri ${controlliInLavorazione} già in lavorazione` : ''}.</span>
                 <button className="ab-btn ab-btn--sm" onClick={() => setSezione('lavorazioni')}>Vai ai controlli</button>
               </div>
             )}
@@ -778,24 +821,63 @@ export default function Amministrazione() {
           </>
         );
 
-      case 'preventivi':
+      case 'preventivi': {
+        // Le 4 viste si basano sul collegamento reale preventivo→fattura
+        // (documentoOrigineId), non sullo stato testuale: "già fatturato" solo
+        // se esiste una fattura attiva; annullata o multipla → da verificare.
+        const prev = righeVisibili.filter(r => r.origine === 'preventivo');
+        const invii = righeVisibili.filter(r => r.origine === 'invio');
+        const chiuso = (r: Riga) => r.statoDoc === 'rifiutato' || r.statoDoc === 'annullato';
+        const gruppi: Record<typeof vistaPrev, Riga[]> = {
+          attesa: prev.filter(r => !chiuso(r) && !r.accettato && !r.fatturato && !r.verificaFattura),
+          accettati: prev.filter(r => !chiuso(r) && !r.fatturato && (r.accettato || r.verificaFattura)),
+          fatturati: prev.filter(r => r.fatturato),
+          rifiutati: prev.filter(r => chiuso(r)),
+        };
+        const viste: { id: typeof vistaPrev; label: string }[] = [
+          { id: 'attesa', label: `In attesa di risposta (${gruppi.attesa.length})` },
+          { id: 'accettati', label: `Accettati · da verificare per fatturazione (${gruppi.accettati.length})` },
+          { id: 'fatturati', label: `Già fatturati (${gruppi.fatturati.length})` },
+          { id: 'rifiutati', label: `Rifiutati e annullati (${gruppi.rifiutati.length})` },
+        ];
         return (
           <>
             <div className="ab-notice">
-              Preventivi e invii: importi stimati, non fatturato. «Accettato» non significa già fatturato — verifica il documento fiscale collegato prima di emettere.
+              Preventivi: importi stimati, non fatturato. «Accettato» non significa già fatturato — la vista «Già fatturati» conta solo le fatture attive; collegamenti annullati o multipli sono segnalati ⚠ da verificare.
             </div>
             <div className="ab-panel">
               <div className="ab-panel-head">
-                <h2 className="ab-h2">Preventivi e invii</h2>
-                <span className="ab-count">{righeVisibili.length} risultati</span>
+                <h2 className="ab-h2">Preventivi</h2>
+                <span className="ab-count">{prev.length} risultati</span>
               </div>
               <BarraFiltri mostraOrigine={false} />
-              {righeVisibili.length === 0
-                ? <p className="ab-empty">Nessun preventivo o invio corrisponde ai filtri selezionati.</p>
-                : <TabellaDocumenti rows={righeVisibili} />}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 18px 12px' }}>
+                {viste.map(v => (
+                  <button key={v.id} type="button" onClick={() => setVistaPrev(v.id)}
+                    className={`ab-btn ab-btn--sm ${vistaPrev === v.id ? 'ab-btn--primary' : ''}`}>
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+              {gruppi[vistaPrev].length === 0
+                ? <p className="ab-empty">Nessun preventivo in questa vista con i filtri selezionati.</p>
+                : <TabellaDocumenti rows={gruppi[vistaPrev]} />}
+            </div>
+            <div className="ab-panel">
+              <div className="ab-panel-head">
+                <h2 className="ab-h2">Invii e comunicazioni (email / WhatsApp)</h2>
+                <span className="ab-count">{invii.length} risultati</span>
+              </div>
+              <p style={{ fontSize: '0.78rem', color: 'var(--gray-500)', margin: '0 18px 10px' }}>
+                Storico degli invii della pratica: non sono preventivi né fatturato — restano qui come traccia delle comunicazioni.
+              </p>
+              {invii.length === 0
+                ? <p className="ab-empty">Nessun invio corrisponde ai filtri selezionati.</p>
+                : <TabellaDocumenti rows={invii} />}
             </div>
           </>
         );
+      }
 
       case 'documenti':
         return (
@@ -993,7 +1075,7 @@ export default function Amministrazione() {
               <div className="ab-panel" style={{ borderLeft: '3px solid var(--danger)' }}>
                 <div className="ab-panel-head">
                   <h2 className="ab-h2">Controlli da fare</h2>
-                  <span className="ab-count">{conteggioControlli} segnalazioni</span>
+                  <span className="ab-count">{controlliDaVerificare} da verificare · {controlliInLavorazione} in lavorazione</span>
                 </div>
                 <div className="ab-panel-body" style={{ display: 'grid', gap: '14px' }}>
                   {([
@@ -1017,9 +1099,11 @@ export default function Amministrazione() {
                             <strong>{it.titolo}</strong>
                             <span style={{ color: 'var(--gray-500)' }}>{it.dettaglio}</span>
                             {it.attivitaAperta ? (
-                              <span className="ab-badge ab-badge--warning" style={{ marginLeft: 'auto' }} title={`${it.attivitaAperta.titolo} · ${it.attivitaAperta.responsabile || 'da assegnare'}${it.attivitaAperta.scadenza ? ` · scad. ${data(it.attivitaAperta.scadenza)}` : ''}`}>
-                                ☑ già presa in carico
-                              </span>
+                              <button onClick={() => navigate(`/consegne?screen=detail&itemKey=attivita:${it.attivitaAperta.id}`)}
+                                className="ab-badge ab-badge--warning" style={{ marginLeft: 'auto', border: 'none', cursor: 'pointer' }}
+                                title={`${it.attivitaAperta.titolo} · ${it.attivitaAperta.responsabile || 'da assegnare'}${it.attivitaAperta.scadenza ? ` · scad. ${data(it.attivitaAperta.scadenza)}` : ''} — apri la lavorazione`}>
+                                ☑ già presa in carico →
+                              </button>
                             ) : it.praticaId ? (
                               <button onClick={() => apriAttivitaDaControllo(it)} className="ab-btn ab-btn--sm" style={{ marginLeft: 'auto' }}>☑ attività</button>
                             ) : null}
@@ -1029,7 +1113,7 @@ export default function Amministrazione() {
                       </div>
                     );
                   })}
-                  {!(conteggioControlli > 0) && (
+                  {!(controlliDaVerificare + controlliInLavorazione > 0) && (
                     <div className="ab-notice" style={{ margin: 0 }}>✓ Nessun controllo in sospeso.</div>
                   )}
                 </div>
@@ -1053,11 +1137,11 @@ export default function Amministrazione() {
                       <span style={{ color: 'var(--gray-500)' }}>👤 {a.responsabileNome || 'da assegnare'}</span>
                       {a.scadenza && <span style={{ color: scad ? 'var(--danger)' : 'var(--gray-500)', fontWeight: scad ? 700 : 400 }}>⏰ {data(a.scadenza)}{scad ? ' — scaduta' : ''}</span>}
                       <span className="ab-badge ab-badge--neutral" style={{ marginLeft: 'auto' }}>{a.stato}</span>
-                      <Link to="/oggi" className="ab-link" style={{ fontSize: '0.78rem' }}>apri →</Link>
+                      <Link to={`/consegne?screen=detail&itemKey=attivita:${a._id}`} className="ab-link" style={{ fontSize: '0.78rem' }}>apri →</Link>
                     </div>
                   );
                 })}
-                {lavorazioni.length > 8 && <Link to="/oggi" className="ab-link" style={{ fontSize: '0.8rem' }}>Vedi tutte in "Oggi" →</Link>}
+                {lavorazioni.length > 8 && <Link to="/consegne" className="ab-link" style={{ fontSize: '0.8rem' }}>Vedi tutte in Consegne →</Link>}
               </div>
             </div>
           </>
@@ -1089,12 +1173,21 @@ export default function Amministrazione() {
                   </div>
                 </div>
                 <div>
-                  <span style={lbl}>Tipi documento (vuoto = tutti)</span>
+                  <span style={lbl}>Tipi documento — contabili selezionati di default</span>
                   <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                    {(['fattura', 'preventivo', 'nota_credito', 'fattura_ricevuta', 'ritenuta', 'invio'] as const).map(o => (
+                    {(['fattura', 'nota_credito', 'fattura_ricevuta', 'ritenuta'] as const).map(o => (
                       <button key={o} type="button" onClick={() => { setCommOrigini(v => v.includes(o) ? v.filter(x => x !== o) : [...v, o]); setAnteprima(null); }}
                         style={{ border: 'none', borderRadius: '12px', padding: '5px 12px', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', background: commOrigini.includes(o) ? 'var(--brand-700)' : 'var(--gray-100)', color: commOrigini.includes(o) ? 'white' : 'var(--gray-600)' }}>
                         {(ORIGINE_LABEL[o] || o).replace(/^\S+\s/, '')}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '5px', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--gray-500)' }}>Aggiungi:</span>
+                    {(['preventivo', 'invio'] as const).map(o => (
+                      <button key={o} type="button" onClick={() => { setCommOrigini(v => v.includes(o) ? v.filter(x => x !== o) : [...v, o]); setAnteprima(null); }}
+                        style={{ border: 'none', borderRadius: '12px', padding: '5px 12px', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', background: commOrigini.includes(o) ? 'var(--purple)' : 'var(--gray-100)', color: commOrigini.includes(o) ? 'white' : 'var(--gray-600)' }}>
+                        + {(ORIGINE_LABEL[o] || o).replace(/^\S+\s/, '')}
                       </button>
                     ))}
                   </div>
@@ -1139,17 +1232,31 @@ export default function Amministrazione() {
                     <div key={c._id} style={{ border: '1px solid var(--gray-200)', borderRadius: '8px', padding: '10px 12px', marginBottom: '8px', fontSize: '0.84rem' }}>
                       <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
                         <strong>{data(c.periodoDal)} → {data(c.periodoAl)}</strong>
-                        <span style={{ color: 'var(--gray-500)' }}>{c.tipologie?.length ? c.tipologie.length : 0} tipologie · preparata il {data(c.preparataIl)}{c.preparataDa ? ` da ${c.preparataDa}` : ''}</span>
-                        <span className={`ab-badge ${c.stato === 'verificata' ? '' : c.stato === 'consegnata' ? 'ab-badge--info' : 'ab-badge--warning'}`}>
-                          {c.stato}{c.scaricataIl ? ` · scaricata il ${data(c.scaricataIl)}` : ''}{c.consegnataIl ? ` · consegnata il ${data(c.consegnataIl)}` : ''}{c.modalitaConsegna ? ` · ${c.modalitaConsegna}` : ''}
+                        <span style={{ color: 'var(--gray-500)' }}>
+                          {(c.tipologie || []).map((t: string) => (ORIGINE_LABEL[t] || t).replace(/^\S+\s/, '')).join(', ') || '—'}
+                          {' · '}{(c.aree?.length ? c.aree.map((a: string) => AREA_LABEL[a] || a).join(', ') : 'tutte le aree')}
+                          {' · preparata il '}{data(c.preparataIl)}{c.preparataDa ? ` da ${c.preparataDa}` : ''}
+                        </span>
+                        <span className={`ab-badge ${({ preparata: 'ab-badge--warning', scaricata: 'ab-badge--info', consegnata: 'ab-badge--info', verificata: '' } as Record<string, string>)[c.stato] || ''}`} style={c.stato === 'verificata' ? { background: '#dcfce7', color: '#166534' } : undefined}>
+                          {({ preparata: 'Preparata', scaricata: 'Scaricata', consegnata: 'Consegnata', verificata: 'Verificata' } as Record<string, string>)[c.stato] || c.stato}
+                          {c.scaricataIl ? ` · scaricata il ${data(c.scaricataIl)}` : ''}{c.consegnataIl ? ` · consegnata il ${data(c.consegnataIl)}` : ''}{c.modalitaConsegna ? ` · ${c.modalitaConsegna}` : ''}
                         </span>
                         {c.anomalie?.length > 0 && <span style={{ fontSize: '0.74rem', color: 'var(--warning)' }}>⚠ {c.anomalie.length} anomalie</span>}
+                        {c.nuoviDopo > 0 && (
+                          <button onClick={() => vediDifferenze(c)} className="ab-badge ab-badge--danger" style={{ border: 'none', cursor: 'pointer' }}
+                            title="Documenti creati dopo questa preparazione nello stesso periodo — rigenera il pacchetto">
+                            ⚠ {c.nuoviDopo} aggiunti dopo
+                          </button>
+                        )}
                         <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                           <button onClick={() => scaricaPacchetto(c)} className="ab-btn ab-btn--sm ab-btn--primary" title="ZIP con indice e originali disponibili — registrato come download, NON come consegna">⬇ pacchetto</button>
                           <button onClick={() => scaricaCsv(c)} className="ab-btn ab-btn--sm">CSV</button>
                           <button onClick={() => vediDifferenze(c)} className="ab-btn ab-btn--sm">differenze</button>
                           {['preparata', 'scaricata'].includes(c.stato) && (
                             <button onClick={() => marcaConsegnata(c)} className="ab-btn ab-btn--sm">Marca consegnata</button>
+                          )}
+                          {c.stato === 'consegnata' && (
+                            <button onClick={() => marcaVerificata(c)} className="ab-btn ab-btn--sm">Marca verificata</button>
                           )}
                         </div>
                       </div>
@@ -1235,7 +1342,7 @@ export default function Amministrazione() {
           aria-label="Sezioni amministrative">
           {SEZIONI.map(s => (
             <option key={s.id} value={s.id}>
-              {s.label}{s.id === 'lavorazioni' && conteggioControlli + lavorazioni.length > 0 ? ` (${conteggioControlli + lavorazioni.length})` : ''}
+              {s.label}{s.id === 'lavorazioni' && controlliDaVerificare > 0 ? ` (${controlliDaVerificare})` : ''}
             </option>
           ))}
         </select>
@@ -1245,7 +1352,7 @@ export default function Amministrazione() {
         {SEZIONI.map(s => (
           <button key={s.id} type="button" className="ab-tab" aria-current={s.id === sezione ? 'page' : undefined} onClick={() => setSezione(s.id)}>
             {s.label}
-            {s.id === 'lavorazioni' && conteggioControlli + lavorazioni.length > 0 ? ` (${conteggioControlli + lavorazioni.length})` : ''}
+            {s.id === 'lavorazioni' && controlliDaVerificare > 0 ? ` (${controlliDaVerificare})` : ''}
           </button>
         ))}
       </nav>

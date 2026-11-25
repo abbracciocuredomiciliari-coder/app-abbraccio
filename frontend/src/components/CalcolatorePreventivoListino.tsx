@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Calculator, CheckCircle, FileText, Info, Plus, Minus, Trash2, Stethoscope, Tag } from 'lucide-react';
+import { unitaLabel } from '../utils/unitaMisura';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://api.abbracciocuredomiciliari.it/api';
 
@@ -82,7 +83,7 @@ export default function CalcolatorePreventivoListino({ onConferma, onChiudi, lab
   }, []);
 
   const tutteVoci = categorie.flatMap(c => c.voci);
-  const isOraria = (v: VoceListino) => v.unitaMisura === 'ora';
+  const isOraria = (v: VoceListino) => (v.unitaMisura || '').trim().toLowerCase() === 'ora';
   const vociBody = () => Object.entries(selezione).filter(([, q]) => q > 0).map(([id, quantita]) => ({ id, quantita, giorni: giorniVoci[id] || 1 }));
   const numSelezionate = vociBody().length;
 
@@ -158,7 +159,7 @@ export default function CalcolatorePreventivoListino({ onConferma, onChiudi, lab
   function conferma() {
     if (!prev) return;
     const prestazioni: RigaDocumento[] = prev.righe.map(r => ({
-      descrizione: `${r.descrizione}${r.unitaMisura ? ` (${r.unitaMisura})` : ''}${r.variato ? ` — prezzo variato (listino €${(r.variatoDa ?? r.prezzoListino).toFixed(2)})` : r.promo ? ` — PROMO (listino €${r.prezzoListino.toFixed(2)})` : ''}`,
+      descrizione: `${r.descrizione}${r.unitaMisura ? ` (${unitaLabel(r.unitaMisura)})` : ''}${r.variato ? ` — prezzo variato (listino €${(r.variatoDa ?? r.prezzoListino).toFixed(2)})` : r.promo ? ` — PROMO (listino €${r.prezzoListino.toFixed(2)})` : ''}`,
       quantita: r.quantita,
       prezzoUnitario: r.prezzoUnitario,
       tipo: r.categoria,
@@ -273,7 +274,7 @@ export default function CalcolatorePreventivoListino({ onConferma, onChiudi, lab
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div className="cv-nome" style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>{v.nome}</div>
                               <div className="cv-prezzo" style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                                <Prezzo v={v} suffisso={v.unitaMisura ? ` / ${v.unitaMisura}` : ''} />{v.note ? ` · ${v.note}` : ''}
+                                <Prezzo v={v} suffisso={v.unitaMisura ? ` ${unitaLabel(v.unitaMisura)}` : ''} />{v.note ? ` · ${v.note}` : ''}
                               </div>
                             </div>
                             {q === 0 ? (
@@ -355,9 +356,10 @@ export default function CalcolatorePreventivoListino({ onConferma, onChiudi, lab
 
         {/* Preventivo */}
         <div style={{ background: '#fff', borderRadius: '16px', border: '1px solid var(--brand-100)', boxShadow: '0 4px 20px rgba(0,0,0,.05)', padding: '18px' }}>
-          <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', color: '#1e293b', margin: '0 0 12px' }}>
+          <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', color: '#1e293b', margin: '0 0 4px' }}>
             <FileText size={19} color="var(--brand-700)" /> Anteprima preventivo
           </h2>
+          <div style={{ fontSize: '0.72rem', color: '#64748b', marginBottom: '10px' }}>Prezzi richiamati dal tariffario ufficiale Abbraccio</div>
           {previewLoading && <p style={{ color: '#94a3b8', fontSize: '0.88rem' }}>⏳ Calcolo in corso...</p>}
           {previewError && <p style={{ color: '#dc2626', fontSize: '0.88rem' }}>{previewError}</p>}
           {prev && !previewError && (
@@ -367,9 +369,9 @@ export default function CalcolatorePreventivoListino({ onConferma, onChiudi, lab
                   {prev.righe.map((r, i) => (
                     <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
                       <td style={{ padding: '7px 6px 7px 0', color: '#475569' }}>
-                        {r.descrizione}{r.unitaMisura ? <span style={{ color: '#94a3b8' }}> ({r.unitaMisura})</span> : ''}
+                        {r.descrizione}{r.unitaMisura ? <span style={{ color: '#94a3b8' }}> ({unitaLabel(r.unitaMisura)})</span> : ''}
                         <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-                          {r.quantita} × {r.variato ? <><span style={{ textDecoration: 'line-through' }}>{euro(r.variatoDa ?? r.prezzoListino)}</span> <span style={{ color: '#b45309', fontWeight: 800 }}>{euro(r.prezzoUnitario)} variato</span></> : r.promo ? <><span style={{ textDecoration: 'line-through' }}>{euro(r.prezzoListino)}</span> <span style={{ color: '#b91c1c', fontWeight: 800 }}>{euro(r.prezzoUnitario)} PROMO</span></> : euro(r.prezzoUnitario)}
+                          {r.quantita} × {r.variato ? <><span style={{ textDecoration: 'line-through' }}>{euro(r.variatoDa ?? r.prezzoListino)}</span> <span style={{ color: '#b45309', fontWeight: 800 }}>{euro(r.prezzoUnitario)} variato</span></> : r.promo ? <><span style={{ textDecoration: 'line-through' }}>{euro(r.prezzoListino)}</span> <span style={{ color: '#b91c1c', fontWeight: 800 }}>{euro(r.prezzoUnitario)} PROMO</span></> : <>{euro(r.prezzoUnitario)} <span style={{ color: '#94a3b8' }}>· listino</span></>}
                         </div>
                       </td>
                       <td style={{ padding: '7px 0', textAlign: 'right', fontWeight: 600, color: '#1e293b', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{euro(r.importo)}</td>
