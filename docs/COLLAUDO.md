@@ -78,3 +78,48 @@ messages/unread-count.
    dai dati realmente collegati al record.
 4. Fase 5 firme: il sistema esistente (link token per incarico) resta quello
    in uso; nessuna estensione fatta in questo passaggio.
+
+---
+
+# Collaudo ottimizzazione — 25 nov 2026
+
+Commit: `0f5feef`, `f2a3f93` (+ `353cdaf` CAF). Branch `ristrutturazione`.
+
+## F. Verifiche eseguite (questo giro)
+
+| Prova | Esito |
+|---|---|
+| Typecheck backend + frontend `tsc --noEmit` | ✅ 0 errori |
+| Build backend `tsc -p tsconfig` + build frontend `vite` | ✅ |
+| Pacchetto deploy con `backend/dist` compilato | ✅ 529 file |
+| Deploy PM2 | ✅ online |
+| Bundle live = build locale (hash `index-vaGtg_VT.js`) | ✅ corrisponde |
+| Nuove stringhe nel bundle live ("Comunicazioni", "unità non standard", "aggiunti dopo") | ✅ presenti |
+| `/api/landing-preventivo/listino` | ✅ 200: 9 categorie, 106 voci, 0 voci prezzo≤0 esposte |
+| Preview end-to-end: voce "Flebo" €50 cad ×2 → importo €100, `prezzoListino` tracciato | ✅ |
+| `/api/landing-badante/preview` (CCNL) | ✅ valida contrattoTipo, motore risponde |
+| Route protette: commercialista/anteprima, conteggi, documenti, tariffario, workplan, patients, caf/promemoria | ✅ 401 |
+| Unità reali nel listino live | ⚠ trovate "AL GIORNO" (maiuscolo) e "2" (valore spurio) — ora segnalate come incongruenze in Tariffario, da normalizzare a mano |
+
+## G. Test NON eseguiti (dichiarati)
+
+- ❌ Apertura reale delle pagine autenticate (Amministrazione a viste, Tariffario,
+  Consegne, mappa): servono login e occhi — la verifica è a livello di bundle/route.
+- ❌ Dispositivi reali / viewport strette con screenshot: le media query di
+  impilamento verticale sono verificate nel codice, non su schermo.
+- ❌ Confronto prima/dopo su casi di preventivo identici lato UI (il motore è
+  invariato; la preview API è stata verificata end-to-end sopra).
+- ❌ Prova che "apri lavorazione" non duplichi l'attività su dati reali:
+  il collegamento preventivo↔fattura è nel codice backend; il comportamento su
+  casi reali (annullata, multipla) va visto in pagina.
+
+## H. Problemi residui
+
+1. Nel tariffario live esistono unità non canoniche ("AL GIORNO", "2"): sono
+   segnalate con ⚠ in pagina; la normalizzazione dei dati spetta all'utente.
+2. I domini pubblici `www.` non servono `/preventivo` e `/badante` (404 dopo
+   redirect): i calcolatori pubblici vivono su `app.` — verificare che il sito
+   vetrina linki lì.
+3. Le viste Preventivi dipendono dai dati reali: categorizzazione "da verificare"
+   per fatture annullate/collegamenti multipli è implementata ma non provata
+   su un caso reale in pagina.
