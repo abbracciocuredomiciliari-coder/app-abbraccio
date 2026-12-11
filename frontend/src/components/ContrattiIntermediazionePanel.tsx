@@ -49,7 +49,7 @@ export default function ContrattiIntermediazionePanel() {
 
   useEffect(() => { carica(); }, []);
 
-  const isAccettato = (c: ContrattoPipe) => c.stato === 'firmato' || !!c.accettato;
+  const isAccettato = (c: ContrattoPipe) => c.stato === 'firmato' || !!c.accettato || !!c.pagato;
   const attesa = useMemo(() => contratti.filter(c => !isAccettato(c)), [contratti]);
   const accettati = useMemo(() => contratti.filter(c => isAccettato(c) && !c.pagato && !c.fatturaId), [contratti]);
   const daFatturare = useMemo(() => contratti.filter(c => isAccettato(c) && c.pagato && !c.fatturaId), [contratti]);
@@ -166,6 +166,7 @@ export default function ContrattiIntermediazionePanel() {
             {attesa.length > 0 && tabella(attesa, '⏳ In attesa di accettazione', '#92400e', '#fef3c7', '#fde68a', c => (
               <>
                 {btn(<><CheckCircle2 size={13} /> Accetta</>, () => accetta(c), '#dcfce7', '#166534', "Accettato dall'ufficio — diventa pronto per la fatturazione")}
+                {btn(<><Euro size={13} /> Pagato</>, () => segnaPagato(c), '#dbeafe', '#1d4ed8', 'Soldi arrivati senza accettazione firmata — vale come accettazione e va in fatturazione')}
               </>
             ))}
             {accettati.length > 0 && tabella(accettati, '✓ Accettati — in attesa di fatturazione', '#166534', '#dcfce7', '#bbf7d0', c => (

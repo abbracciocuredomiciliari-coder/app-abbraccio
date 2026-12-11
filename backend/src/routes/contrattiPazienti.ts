@@ -1089,14 +1089,18 @@ router.patch('/:id/pagato', authenticateToken, authorizeRole(...RUOLI_GESTIONE),
     if (!contratto) return res.status(404).json({ message: 'Contratto non trovato' });
     const pagato = req.body.pagato !== false;
     if (pagato) {
-      if (contratto.stato !== 'firmato' && !contratto.accettato) {
-        return res.status(400).json({ message: 'Il contratto deve essere prima accettato (firma del cliente o accettazione ufficio)' });
-      }
       if (contratto.pagato) return res.json(contratto);
       const user = req.user as { name?: string; email?: string } | undefined;
       contratto.pagato = true;
       contratto.pagatoIl = new Date();
       contratto.pagatoDa = user?.name || user?.email;
+      // Soldi arrivati senza accettazione firmata: il pagamento stesso vale come
+      // accettazione dell'incarico → il contratto entra nel flusso fatturazione.
+      if (contratto.stato !== 'firmato' && !contratto.accettato) {
+        contratto.accettato = true;
+        contratto.accettatoIl = new Date();
+        contratto.accettatoDa = `${user?.name || user?.email || 'ufficio'} (accettazione implicita: corrispettivo pagato)`;
+      }
     } else {
       contratto.pagato = false;
       contratto.pagatoIl = undefined;
@@ -1117,8 +1121,8 @@ router.post('/:id/fattura', authenticateToken, authorizeRole(...RUOLI_GESTIONE),
   try {
     const contratto = await ContrattoPaziente.findById(req.params.id);
     if (!contratto) return res.status(404).json({ message: 'Contratto non trovato' });
-    if (contratto.stato !== 'firmato' && !contratto.accettato) {
-      return res.status(400).json({ message: 'Il contratto deve essere accettato (firma del cliente o accettazione ufficio) prima di emettere fattura' });
+    if (contratto.stato !== 'firmato' && !contratto.accettato && !contratto.pagato) {
+      return res.status(400).json({ message: 'Il contratto deve essere accettato o pagato prima di emettere fattura' });
     }
 
     const richiesta = contratto.richiestaId ? await BadanteIntermediazione.findById(contratto.richiestaId) : null;
@@ -1148,7 +1152,11 @@ router.post('/:id/fattura', authenticateToken, authorizeRole(...RUOLI_GESTIONE),
       riferimentoTipo: 'badante',
       riferimentoId: richiesta?._id || contratto._id,
       prestazioni: [{
-        descrizione: `Corrispettivo per incarico di intermediazione e reclutamento ${contratto.profilo} — contratto firmato il ${contratto.dataFirma ? new Date(contratto.dataFirma).toLocaleDateString('it-IT') : '—'}`,
+        descrizione: `Corrispettivo per incarico di intermediazione e reclutamento ${contratto.profilo} — ${contratto.dataFirma
+          ? `contratto firmato il ${new Date(contratto.dataFirma).toLocaleDateString('it-IT')}`
+          : contratto.pagato
+            ? `contratto accettato a seguito pagamento corrispettivo${contratto.pagatoIl ? ` il ${new Date(contratto.pagatoIl).toLocaleDateString('it-IT')}` : ''}`
+            : `contratto accettato dall'ufficio${contratto.accettatoIl ? ` il ${new Date(contratto.accettatoIl).toLocaleDateString('it-IT')}` : ''}`}`,
         quantita: 1,
         prezzoUnitario: imponibile,
         importo: imponibile,

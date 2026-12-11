@@ -359,7 +359,7 @@ router.get('/archivio/contratti', authenticateToken, authorizeRole(...RUOLI_GEST
     );
     const orfani = await ContrattoPaziente.find({ contesto: 'intermediazione' })
       .populate('patient', 'firstName lastName codiceFiscale email')
-      .select('stato email dataFirma allegatoFileName token nome importo consensoGdprId patient data createdAt')
+      .select('stato email dataFirma allegatoFileName token nome importo consensoGdprId patient data createdAt accettato accettatoIl pagato pagatoIl')
       .lean();
     const extra = orfani
       .filter((c: any) => !collegati.has(String(c._id)))

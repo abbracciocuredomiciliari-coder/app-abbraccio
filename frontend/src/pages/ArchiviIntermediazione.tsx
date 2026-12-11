@@ -14,6 +14,10 @@ interface ContrattoCollegato {
   allegatoFileName?: string;
   token?: string;
   importo?: number;
+  accettato?: boolean;
+  accettatoIl?: string;
+  pagato?: boolean;
+  pagatoIl?: string;
 }
 
 interface RichiestaArchivio {
@@ -105,6 +109,11 @@ export default function ArchiviIntermediazione() {
   const firmatiCount = contrattiVisibili.filter(r =>
     r.contrattoId && typeof r.contrattoId === 'object' && r.contrattoId.stato === 'firmato'
   ).length;
+  // Da mandare in fatturazione: accettati (firma o ufficio) o pagati, non ancora fatturati
+  const daFatturareCount = contrattiVisibili.filter(r =>
+    r.contrattoId && typeof r.contrattoId === 'object' && !r.fatturaId &&
+    (r.contrattoId.stato === 'firmato' || r.contrattoId.accettato || r.contrattoId.pagato)
+  ).length;
 
   // Scarica il PDF preventivo/costo allegato al contratto
   async function scaricaPreventivoContratto(contratto: ContrattoCollegato) {
@@ -149,7 +158,7 @@ export default function ArchiviIntermediazione() {
     }
   }
 
-  // Emette la fattura per il corrispettivo del contratto firmato (imponibile + IVA 22%)
+  // Emette la fattura per il corrispettivo del contratto accettato o pagato (imponibile + IVA 22%)
   async function fatturaContratto(contratto: ContrattoCollegato) {
     if (!window.confirm(`Emettere la fattura per il contratto (imponibile € ${Number(contratto.importo || 0).toFixed(2)} + IVA 22%)?`)) return;
     try {
@@ -158,6 +167,25 @@ export default function ArchiviIntermediazione() {
       await carica();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Errore generazione fattura');
+    }
+  }
+
+  // Accettazione da ufficio (senza firma digitale) e registrazione pagamento
+  async function accettaContratto(contratto: ContrattoCollegato, on = true) {
+    try {
+      await api.patch(`/contratti-pazienti/${contratto._id}/accetta`, { accettato: on });
+      await carica();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore accettazione');
+    }
+  }
+
+  async function segnaPagatoContratto(contratto: ContrattoCollegato, on = true) {
+    try {
+      await api.patch(`/contratti-pazienti/${contratto._id}/pagato`, { pagato: on });
+      await carica();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Errore registrazione pagamento');
     }
   }
 
@@ -277,6 +305,7 @@ export default function ArchiviIntermediazione() {
               <p className="tw-text-slate-500 tw-text-sm tw-m-0">
                 Contratti {contrattiVisibili.length} · GDPR {gdprVisibili.length}
                 {firmatiCount > 0 && <span className="tw-text-green-700 tw-font-bold"> · {firmatiCount} firmati</span>}
+                {daFatturareCount > 0 && <span className="tw-text-blue-700 tw-font-bold"> · {daFatturareCount} da fatturare</span>}
               </p>
             </div>
           </div>
@@ -319,9 +348,19 @@ export default function ArchiviIntermediazione() {
                         <td className="tw-py-2 tw-pr-3 tw-font-medium tw-text-slate-700">{nomeP}</td>
                         <td className="tw-py-2 tw-pr-3 tw-text-slate-500">{r.preventivoPdfFileName || c?.allegatoFileName || 'preventivo.pdf'}</td>
                         <td className="tw-py-2 tw-pr-3">
-                          {c?.stato === 'firmato'
-                            ? <span className="tw-text-green-700 tw-font-semibold">Firmato{c.dataFirma ? ` ${new Date(c.dataFirma).toLocaleDateString('it-IT')}` : ''}</span>
-                            : <span className="tw-text-[#b58b44] tw-font-semibold">In attesa firma</span>}
+                          {r.fatturaId && <span className="tw-text-purple-700 tw-font-semibold">🧾 Fatturato</span>}
+                          {!r.fatturaId && c?.stato === 'firmato' && (
+                            <span className="tw-text-green-700 tw-font-semibold">Firmato{c.dataFirma ? ` ${new Date(c.dataFirma).toLocaleDateString('it-IT')}` : ''}</span>
+                          )}
+                          {!r.fatturaId && c?.stato !== 'firmato' && c?.accettato && (
+                            <span className="tw-text-green-700 tw-font-semibold">Accettato (ufficio)</span>
+                          )}
+                          {!r.fatturaId && c?.stato !== 'firmato' && !c?.accettato && !c?.pagato && (
+                            <span className="tw-text-[#b58b44] tw-font-semibold">In attesa firma</span>
+                          )}
+                          {c?.pagato && !r.fatturaId && (
+                            <div className="tw-text-blue-700 tw-font-semibold">💰 Pagato{c.pagatoIl ? ` ${new Date(c.pagatoIl).toLocaleDateString('it-IT')}` : ''} — da fatturare</div>
+                          )}
                         </td>
                         <td className="tw-py-2 tw-pr-3 tw-text-slate-500">{c?.email || '—'}</td>
                         <td className="tw-py-2 tw-flex tw-gap-2 tw-flex-wrap">
@@ -333,12 +372,29 @@ export default function ArchiviIntermediazione() {
                               <Button size="sm" variant="secondary" onClick={() => apriDocumentoFirmato(c._id, 'gdpr-firmato', 'GDPR firmato')}>
                                 <Eye size={14} className="tw-inline" /> GDPR firmato
                               </Button>
-                              {!r.fatturaId && (
-                                <Button size="sm" onClick={() => fatturaContratto(c)}>
-                                  <Receipt size={14} className="tw-inline" /> Fattura
-                                </Button>
-                              )}
                             </>
+                          )}
+                          {c && c.stato !== 'firmato' && !c.accettato && !c.pagato && (
+                            <Button size="sm" variant="secondary" onClick={() => accettaContratto(c)}>
+                              ✓ Accetta
+                            </Button>
+                          )}
+                          {c && c.accettato && c.stato !== 'firmato' && !c.pagato && (
+                            <Button size="sm" variant="secondary" onClick={() => accettaContratto(c, false)}>↩</Button>
+                          )}
+                          {c && !c.pagato && !r.fatturaId && (
+                            <Button size="sm" variant="secondary" className="tw-text-blue-700"
+                              onClick={() => segnaPagatoContratto(c)}>
+                              💰 Pagato
+                            </Button>
+                          )}
+                          {c && c.pagato && !r.fatturaId && (
+                            <Button size="sm" variant="secondary" onClick={() => segnaPagatoContratto(c, false)}>↩</Button>
+                          )}
+                          {c && (c.stato === 'firmato' || c.accettato || c.pagato) && !r.fatturaId && (
+                            <Button size="sm" onClick={() => fatturaContratto(c)}>
+                              <Receipt size={14} className="tw-inline" /> Fattura
+                            </Button>
                           )}
                           {c && (
                             <Button size="sm" variant="secondary" onClick={() => scaricaPreventivoContratto(c)}>
