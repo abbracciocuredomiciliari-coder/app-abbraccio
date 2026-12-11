@@ -667,7 +667,7 @@ router.post('/:id/caf/fattura', authorizeRole('admin', 'coordinator', 'direttore
       dataPrestazione: dataRif,
       stato: 'emesso',
       creatoDa: user?.name || user?.email || 'Sistema',
-      firma: { token: '', firmato: false },
+      firma: { firmato: false },
     });
     patient.cafFatture = patient.cafFatture || [];
     patient.cafFatture.push(fattura._id as Types.ObjectId);

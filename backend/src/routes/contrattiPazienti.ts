@@ -1169,7 +1169,7 @@ router.post('/:id/fattura', authenticateToken, authorizeRole(...RUOLI_GESTIONE),
       data: new Date(),
       stato: 'emesso',
       creatoDa: user?.name || user?.email || 'Sistema',
-      firma: { token: '', firmato: false },
+      firma: { firmato: false },
     });
 
     if (richiesta) {
