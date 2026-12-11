@@ -814,6 +814,8 @@ export default function Amministrazione() {
               </div>
             </div>
 
+            <ContrattiIntermediazionePanel />
+
             <div className="ab-notice" style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
               <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--warning)' }} />
               <span>Le numerazioni e le regole contabili (note di credito, acconti, registri IVA) vanno verificate con il commercialista prima dell'uso fiscale. I documenti esistenti restano nelle gestioni dedicate; questo archivio li aggrega per la direzione con origine e stato riconoscibili.</span>
@@ -844,6 +846,20 @@ export default function Amministrazione() {
           <>
             <div className="ab-notice">
               Preventivi: importi stimati, non fatturato. «Accettato» non significa già fatturato — la vista «Già fatturati» conta solo le fatture attive; collegamenti annullati o multipli sono segnalati ⚠ da verificare.
+            </div>
+            <div className="ab-panel" style={{ borderLeft: '3px solid var(--brand-700)' }}>
+              <div className="ab-panel-body" style={{ paddingTop: '14px', paddingBottom: '14px' }}>
+                <p style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase', letterSpacing: '0.4px', margin: '0 0 8px' }}>Questa è solo una vista riepilogativa — i preventivi si lavorano qui:</p>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  {[
+                    ['/archivio-preventivi', <ClipboardList size={16} />, 'Archivio preventivi — accetta, rifiuta, genera fattura'],
+                    ['/gestione-fatturazione', <Receipt size={16} />, 'Gestione fatturazione — documenti e nuova fattura'],
+                    ['/preventivo-veloce', <Calculator size={16} />, 'Preventivo veloce — nuovo preventivo'],
+                  ].map(([to, icon, label]) => (
+                    <Link key={to as string} to={to as string} className="ab-btn">{icon}{label}</Link>
+                  ))}
+                </div>
+              </div>
             </div>
             <div className="ab-panel">
               <div className="ab-panel-head">
@@ -892,7 +908,6 @@ export default function Amministrazione() {
                 ? <p className="ab-empty">Nessun documento corrisponde ai filtri selezionati.</p>
                 : <TabellaDocumenti rows={righeVisibili} />}
             </div>
-            <ContrattiIntermediazionePanel />
           </>
         );
 
