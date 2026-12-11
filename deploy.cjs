@@ -16,6 +16,15 @@ const REMOTE = ARUBA_REMOTE_PATH; // tarball contiene backend/ e frontend/ alla 
 const conn = new Client();
 const log = (...a) => console.log(...a);
 
+// Build locale + rigenerazione pacchetto PRIMA dell'upload: senza questo passo
+// deploy.cjs caricherebbe un tarball vecchio (successo: pacchetto di novembre
+// andato in produzione invece del codice nuovo).
+const { execSync } = require('child_process');
+log('── Build backend+frontend ──');
+execSync('npm run build', { cwd: __dirname, stdio: 'inherit' });
+log('── Pacchetto deploy-pkg.tar.gz ──');
+execSync('tar -czf deploy-pkg.tar.gz deploy.cjs backend/package.json backend/src backend/dist frontend/dist', { cwd: __dirname, stdio: 'inherit' });
+
 function execRemote(cmd) {
   return new Promise((resolve, reject) => {
     conn.exec(`bash -lc ${JSON.stringify(cmd)}`, (err, stream) => {
