@@ -113,6 +113,11 @@ export default function FirmaRitenuta() {
                 {' '}qui sotto trovi la ritenuta d'acconto n. <strong>{doc.numero}</strong>
                 {' '}del <strong>{formatData(doc.data)}</strong>.
               </p>
+              <p className="tw-m-0 tw-mt-1.5 tw-text-xs tw-text-slate-500">
+                {doc.tipo === 'professionista'
+                  ? 'Documento emesso da te come professionista, con destinatario Abbraccio Cure Domiciliari S.R.L.S.'
+                  : 'Documento emesso da Abbraccio Cure Domiciliari S.R.L.S., con te come destinatario.'}
+              </p>
             </div>
 
             <div className="tw-grid tw-grid-cols-2 tw-gap-3 tw-mb-4">

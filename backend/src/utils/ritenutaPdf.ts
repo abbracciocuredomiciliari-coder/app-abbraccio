@@ -34,12 +34,13 @@ export function generaRitenutaPDF(ritenuta: any, isFirmato = false): Promise<Buf
       pdf.on('data', (chunk) => chunks.push(chunk));
       pdf.on('end', () => resolve(Buffer.concat(chunks)));
 
-      // Intestazione azienda (sinistra)
-      pdf.font('Helvetica-Bold').fontSize(16).fillColor('#1e4d8c');
-      const titleH = pdf.heightOfString(AZIENDA.nome, { width: 260 });
-      pdf.text(AZIENDA.nome, 50, 50, { width: 260 });
+      const isProf = ritenuta.tipo === 'professionista';
+      const prof = ritenuta.datiProfessionista || {};
+      const nomeProf = `${prof.firstName || ''} ${prof.lastName || ''}`.trim() || 'Nominativo non disponibile';
+      const cf = prof.codiceFiscale || '—';
+      const piva = prof.partitaIva || '—';
+      const indirizzoProf = [prof.indirizzo, prof.citta].filter(Boolean).join(' - ') || '—';
 
-      pdf.font('Helvetica').fontSize(9).fillColor('#333333');
       const dettagliAzienda = [
         AZIENDA.indirizzo,
         AZIENDA.capCitta,
@@ -49,8 +50,29 @@ export function generaRitenutaPDF(ritenuta: any, isFirmato = false): Promise<Buf
         `Forma giuridica: ${AZIENDA.formaGiuridica}`,
         `Amministratrice Unica: ${AZIENDA.amministratore}`,
       ];
+      const dettagliProf = [
+        `Codice Fiscale: ${cf}`,
+        `P. IVA: ${piva}`,
+        `Indirizzo: ${indirizzoProf}`,
+        prof.email ? `Email: ${prof.email}` : '',
+      ].filter(Boolean);
+
+      const emittente = isProf
+        ? { titolo: nomeProf, righe: dettagliProf as string[] }
+        : { titolo: AZIENDA.nome, righe: dettagliAzienda };
+      const destinatario = isProf
+        ? { titolo: AZIENDA.nome, righe: dettagliAzienda }
+        : { titolo: nomeProf, righe: dettagliProf as string[] };
+
+      // EMITTENTE (sinistra)
+      pdf.font('Helvetica-Bold').fontSize(8).fillColor('#1e4d8c').text('EMITTENTE', 50, 38);
+      pdf.font('Helvetica-Bold').fontSize(16).fillColor('#1e4d8c');
+      const titleH = pdf.heightOfString(emittente.titolo, { width: 260 });
+      pdf.text(emittente.titolo, 50, 50, { width: 260 });
+
+      pdf.font('Helvetica').fontSize(9).fillColor('#333333');
       let y = 50 + titleH + 8;
-      for (const linea of dettagliAzienda) {
+      for (const linea of emittente.righe) {
         const h = pdf.heightOfString(linea, { width: 260, lineGap: 1 });
         pdf.text(linea, 50, y, { width: 260, lineGap: 1 });
         y += h + 3;
@@ -67,34 +89,25 @@ export function generaRitenutaPDF(ritenuta: any, isFirmato = false): Promise<Buf
       pdf.font('Helvetica').fontSize(10).fillColor('#333333');
       pdf.text(`Data ritenuta: ${formatData(ritenuta.data)}`, 340, rightY, { width: 210, align: 'right' });
 
-      // Box professionista
-      const prof = ritenuta.datiProfessionista || {};
-      const nomeProf = `${prof.firstName || ''} ${prof.lastName || ''}`.trim() || 'Nominativo non disponibile';
-      const cf = prof.codiceFiscale || '—';
-      const piva = prof.partitaIva || '—';
-      const indirizzo = [prof.indirizzo, prof.citta].filter(Boolean).join(' - ') || '—';
-
+      // Box DESTINATARIO
       const boxWidth = 300;
       const labelHeight = 18;
       pdf.font('Helvetica').fontSize(9).fillColor('#000000');
-      const nameH = Math.max(14, pdf.heightOfString(`Nominativo: ${nomeProf}`, { width: boxWidth - 20 }));
-      const cfH = Math.max(14, pdf.heightOfString(`Codice Fiscale: ${cf}`, { width: boxWidth - 20 }));
-      const pivaH = Math.max(14, pdf.heightOfString(`P. IVA: ${piva}`, { width: boxWidth - 20 }));
-      const indH = Math.max(14, pdf.heightOfString(`Indirizzo: ${indirizzo}`, { width: boxWidth - 20 }));
-      const boxHeight = labelHeight + 10 + nameH + cfH + pivaH + indH + 20;
+      const destHeights = destinatario.righe.map((r) => Math.max(14, pdf.heightOfString(r, { width: boxWidth - 20 })));
+      const destNameH = Math.max(14, pdf.heightOfString(destinatario.titolo, { width: boxWidth - 20 }));
+      const boxHeight = labelHeight + 10 + destNameH + destHeights.reduce((a, b) => a + b + 4, 0) + 20;
 
       const boxY = y + 25;
       pdf.rect(50, boxY, boxWidth, boxHeight).fillAndStroke('#f8fafc', '#1e4d8c');
-      pdf.font('Helvetica-Bold').fontSize(11).fillColor('#1e4d8c').text('DATI PROFESSIONISTA', 60, boxY + 8);
+      pdf.font('Helvetica-Bold').fontSize(11).fillColor('#1e4d8c').text('DESTINATARIO', 60, boxY + 8);
+      pdf.font('Helvetica-Bold').fontSize(10).fillColor('#000000');
+      pdf.text(destinatario.titolo, 60, boxY + 28, { width: boxWidth - 20, lineGap: 1 });
+      let py = boxY + 28 + destNameH + 6;
       pdf.font('Helvetica').fontSize(9).fillColor('#000000');
-      let py = boxY + 28;
-      pdf.text(`Nominativo: ${nomeProf}`, 60, py, { width: boxWidth - 20, lineGap: 1 });
-      py += nameH + 4;
-      pdf.text(`Codice Fiscale: ${cf}`, 60, py, { width: boxWidth - 20 });
-      py += cfH + 4;
-      pdf.text(`P. IVA: ${piva}`, 60, py, { width: boxWidth - 20 });
-      py += pivaH + 4;
-      pdf.text(`Indirizzo: ${indirizzo}`, 60, py, { width: boxWidth - 20, lineGap: 1 });
+      for (let i = 0; i < destinatario.righe.length; i++) {
+        pdf.text(destinatario.righe[i], 60, py, { width: boxWidth - 20, lineGap: 1 });
+        py += destHeights[i] + 4;
+      }
 
       // Descrizione e calcoli
       let calcY = boxY + boxHeight + 30;
@@ -138,11 +151,17 @@ export function generaRitenutaPDF(ritenuta: any, isFirmato = false): Promise<Buf
       // Testo legale
       let legalY = rowY + 30;
       pdf.font('Helvetica').fontSize(8).fillColor('#555555');
-      const legale = [
-        `Attestazione di pagamento con ritenuta d'acconto ai sensi del D.P.R. 29 settembre 1973 n. 600 e successive modifiche.`,
-        `L'importo della ritenuta verrà versato all'erario unitamente agli altri adempimenti fiscali del committente.`,
-        ritenuta.numeroDocumentoProfessionista ? `Numero documento professionista: ${ritenuta.numeroDocumentoProfessionista}` : '',
-      ].filter(Boolean);
+      const legale = isProf
+        ? [
+            `Documento emesso dal professionista nei confronti del committente ${AZIENDA.nome}, relativo al compenso sopra indicato.`,
+            `Sul compenso è operata la ritenuta d'acconto del ${ritenuta.percentualeRitenuta || 0}% ai sensi del D.P.R. 29 settembre 1973 n. 600 e successive modifiche; la stessa sarà versata all'erario dal committente in qualità di sostituto d'imposta.`,
+            ritenuta.numeroDocumentoProfessionista ? `Numero documento professionista: ${ritenuta.numeroDocumentoProfessionista}` : '',
+          ].filter(Boolean)
+        : [
+            `Attestazione di pagamento con ritenuta d'acconto ai sensi del D.P.R. 29 settembre 1973 n. 600 e successive modifiche.`,
+            `L'importo della ritenuta verrà versato all'erario unitamente agli altri adempimenti fiscali del committente.`,
+            ritenuta.numeroDocumentoProfessionista ? `Numero documento professionista: ${ritenuta.numeroDocumentoProfessionista}` : '',
+          ].filter(Boolean);
       for (const line of legale) {
         const h = pdf.heightOfString(line, { width: 500, lineGap: 1 });
         pdf.text(line, 50, legalY, { width: 500, lineGap: 1 });
@@ -174,7 +193,12 @@ export function generaRitenutaPDF(ritenuta: any, isFirmato = false): Promise<Buf
         pdf.rect(50, signatureY, 500, 100).fillAndStroke('#ffffff', '#e2e8f0');
         pdf.font('Helvetica-Bold').fontSize(10).fillColor('#1e4d8c').text('FIRMA DEL PROFESSIONISTA', 60, signatureY + 10);
         pdf.font('Helvetica').fontSize(9).fillColor('#000000');
-        pdf.text('Il professionista, presa visione del presente documento, dichiara l\'esattezza dei dati e autorizza la ritenuta.', 60, signatureY + 28);
+        pdf.text(
+          isProf
+            ? 'Il professionista, emittente del presente documento, dichiara l\'esattezza dei dati in esso riportati.'
+            : 'Il professionista, presa visione del presente documento, dichiara l\'esattezza dei dati e autorizza la ritenuta.',
+          60, signatureY + 28
+        );
         pdf.text('Firma: ____________________________________________    Data: _______________', 60, signatureY + 52);
       }
 

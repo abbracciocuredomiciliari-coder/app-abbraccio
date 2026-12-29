@@ -25,9 +25,9 @@ function calcolaImporti(importoLordo: number, percentualeRitenuta: number, impor
   return { importoLordo: lordo, percentualeRitenuta, importoRitenuta: ritenuta, importoBollo: bollo, nettoAPagare: netto };
 }
 
-async function generaNumero(): Promise<string> {
+async function generaNumero(tipo: string): Promise<string> {
   const anno = new Date().getFullYear();
-  const base = `RIT-${anno}-`;
+  const base = `${tipo === 'abbraccio' ? 'RIT' : 'RTP'}-${anno}-`;
   const count = await RitenutaAcconto.countDocuments({ numero: { $regex: `^${base}` } });
   let progressivo = count + 1;
   let numero = `${base}${String(progressivo).padStart(5, '0')}`;
@@ -36,6 +36,12 @@ async function generaNumero(): Promise<string> {
     numero = `${base}${String(progressivo).padStart(5, '0')}`;
   }
   return numero;
+}
+
+async function numeroLibero(numero: string, excludeId?: string): Promise<boolean> {
+  const filtro: any = { numero };
+  if (excludeId) filtro._id = { $ne: excludeId };
+  return !(await RitenutaAcconto.exists(filtro));
 }
 
 function getDatiProfessionista(ritenuta: any) {
@@ -54,6 +60,16 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
     return res.json(docs);
   } catch (error: any) {
     return res.status(500).json({ message: 'Errore caricamento ritenute', error: error.message });
+  }
+});
+
+// GET /api/ritenute-acconto/prossimo-numero — suggerimento numero progressivo per tipo
+router.get('/prossimo-numero', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const tipo = req.query.tipo === 'abbraccio' ? 'abbraccio' : 'professionista';
+    return res.json({ numero: await generaNumero(tipo) });
+  } catch (error: any) {
+    return res.status(500).json({ message: 'Errore calcolo numero', error: error.message });
   }
 });
 
@@ -79,6 +95,8 @@ router.post('/', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('
       percentualeRitenuta = 20,
       importoBollo = 0,
       numeroDocumentoProfessionista,
+      tipo,
+      numero: numeroRichiesto,
     } = req.body;
 
     if (!datiProfessionista || !datiProfessionista.firstName || !datiProfessionista.lastName) {
@@ -88,12 +106,23 @@ router.post('/', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog('
       return res.status(400).json({ message: 'Importo lordo obbligatorio e maggiore di zero' });
     }
 
+    const tipoDoc = tipo === 'abbraccio' ? 'abbraccio' : 'professionista';
+    let numero = String(numeroRichiesto || '').trim();
+    if (numero) {
+      if (numero.length > 40) return res.status(400).json({ message: 'Numero troppo lungo' });
+      if (!(await numeroLibero(numero))) {
+        return res.status(400).json({ message: `Il numero ${numero} è già utilizzato` });
+      }
+    } else {
+      numero = await generaNumero(tipoDoc);
+    }
+
     const calcolati = calcolaImporti(Number(importoLordo), Number(percentualeRitenuta), Number(importoBollo));
     const user = req.user as { name?: string; email?: string } | undefined;
-    const numero = await generaNumero();
 
     const doc = await RitenutaAcconto.create({
       numero,
+      tipo: tipoDoc,
       professionistaId: professionistaId || undefined,
       datiProfessionista: {
         firstName: String(datiProfessionista.firstName).trim(),
@@ -125,7 +154,17 @@ router.put('/:id', authenticateToken, authorizeRole(...RUOLI_GESTIONE), auditLog
     if (!doc) return res.status(404).json({ message: 'Ritenuta non trovata' });
     if (doc.stato !== 'emesso') return res.status(400).json({ message: 'Solo le ritenute emesse possono essere modificate' });
 
-    const { professionistaId, datiProfessionista, descrizione, importoLordo, percentualeRitenuta, importoBollo, numeroDocumentoProfessionista } = req.body;
+    const { professionistaId, datiProfessionista, descrizione, importoLordo, percentualeRitenuta, importoBollo, numeroDocumentoProfessionista, numero: numeroRichiesto } = req.body;
+
+    if (numeroRichiesto !== undefined) {
+      const nuovo = String(numeroRichiesto || '').trim();
+      if (!nuovo) return res.status(400).json({ message: 'Il numero non può essere vuoto' });
+      if (nuovo.length > 40) return res.status(400).json({ message: 'Numero troppo lungo' });
+      if (nuovo !== doc.numero && !(await numeroLibero(nuovo, doc._id.toString()))) {
+        return res.status(400).json({ message: `Il numero ${nuovo} è già utilizzato` });
+      }
+      doc.numero = nuovo;
+    }
 
     if (datiProfessionista) {
       doc.datiProfessionista = {
@@ -223,6 +262,7 @@ router.get('/firma/:token', async (req: Request, res: Response) => {
     if (doc.firma?.firmato) return res.status(400).json({ message: 'Documento già firmato', giaFirmato: true });
     return res.json({
       numero: doc.numero,
+      tipo: doc.tipo,
       data: doc.data,
       datiProfessionista: doc.datiProfessionista,
       importoLordo: doc.importoLordo,

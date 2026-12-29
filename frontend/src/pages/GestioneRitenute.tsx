@@ -17,6 +17,7 @@ interface StaffMember {
 interface Ritenuta {
   _id: string;
   numero: string;
+  tipo?: 'professionista' | 'abbraccio';
   data: string;
   professionistaId?: string;
   datiProfessionista: {
@@ -56,6 +57,8 @@ export default function GestioneRitenute() {
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const [professionistaId, setProfessionistaId] = useState('');
+  const [tipo, setTipo] = useState<'professionista' | 'abbraccio'>('professionista');
+  const [numero, setNumero] = useState('');
   const [dati, setDati] = useState(INITIAL_DATI);
   const [descrizione, setDescrizione] = useState('');
   const [importoLordo, setImportoLordo] = useState<string>('');
@@ -67,6 +70,19 @@ export default function GestioneRitenute() {
     caricaStaff();
     caricaRitenute();
   }, []);
+
+  useEffect(() => {
+    if (editingId) return;
+    const sugg = async () => {
+      try {
+        const res = await api.get(`/ritenute-acconto/prossimo-numero?tipo=${tipo}`);
+        setNumero(res.data?.numero || '');
+      } catch {
+        setNumero('');
+      }
+    };
+    sugg();
+  }, [tipo, editingId]);
 
   const caricaStaff = async () => {
     try {
@@ -120,6 +136,7 @@ export default function GestioneRitenute() {
   const resetForm = () => {
     setEditingId(null);
     setProfessionistaId('');
+    setTipo('professionista');
     setDati(INITIAL_DATI);
     setDescrizione('');
     setImportoLordo('');
@@ -136,6 +153,8 @@ export default function GestioneRitenute() {
     }
     const payload = {
       professionistaId: professionistaId || undefined,
+      tipo,
+      numero: numero.trim() || undefined,
       datiProfessionista: dati,
       descrizione,
       importoLordo: Number(importoLordo),
@@ -210,6 +229,8 @@ export default function GestioneRitenute() {
     }
     setEditingId(r._id);
     setProfessionistaId(r.professionistaId || '');
+    setTipo(r.tipo || 'abbraccio');
+    setNumero(r.numero);
     setDati(r.datiProfessionista as any);
     setDescrizione(r.descrizione || '');
     setImportoLordo(String(r.importoLordo));
@@ -230,6 +251,44 @@ export default function GestioneRitenute() {
         <h2 className="tw-text-lg tw-font-semibold tw-mb-4 tw-flex tw-items-center tw-gap-2">
           <FileText size={18} /> {editingId ? 'Modifica ritenuta' : 'Nuova ritenuta'}
         </h2>
+
+        <div className="tw-mb-4">
+          <label className="tw-block tw-text-sm tw-font-medium tw-text-slate-700 tw-mb-2">Chi emette il documento</label>
+          {editingId ? (
+            <div className="tw-text-sm tw-text-slate-600 tw-p-2.5 tw-bg-slate-50 tw-rounded-lg tw-border tw-border-slate-200">
+              {tipo === 'professionista' ? 'Professionista → Abbraccio' : 'Abbraccio → Professionista'}
+            </div>
+          ) : (
+            <div className="tw-flex tw-gap-2">
+              <button
+                type="button"
+                onClick={() => setTipo('professionista')}
+                className={`tw-flex-1 tw-p-3 tw-rounded-lg tw-border-2 tw-font-semibold tw-text-sm ${tipo === 'professionista' ? 'tw-border-teal-600 tw-bg-teal-50 tw-text-teal-800' : 'tw-border-slate-200 tw-text-slate-500'}`}
+              >
+                👤 Professionista → Abbraccio
+                <div className="tw-text-xs tw-font-normal tw-mt-1">Il professionista emette la ritenuta, Abbraccio è il destinatario</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTipo('abbraccio')}
+                className={`tw-flex-1 tw-p-3 tw-rounded-lg tw-border-2 tw-font-semibold tw-text-sm ${tipo === 'abbraccio' ? 'tw-border-teal-600 tw-bg-teal-50 tw-text-teal-800' : 'tw-border-slate-200 tw-text-slate-500'}`}
+              >
+                🏢 Abbraccio → Professionista
+                <div className="tw-text-xs tw-font-normal tw-mt-1">Abbraccio emette la ritenuta, il professionista è il destinatario</div>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="tw-mb-4 tw-max-w-sm">
+          <label className="tw-block tw-text-sm tw-font-medium tw-text-slate-700 tw-mb-1">Numero ritenuta (modificabile)</label>
+          <input
+            value={numero}
+            onChange={(e) => setNumero(e.target.value)}
+            placeholder="es. RTP-2026-00001"
+            className="tw-w-full tw-p-2.5 tw-rounded-lg tw-border tw-border-slate-200 tw-font-mono"
+          />
+        </div>
 
         <div className="tw-mb-4">
           <label className="tw-block tw-text-sm tw-font-medium tw-text-slate-700 tw-mb-1">Professionista registrato</label>
@@ -309,6 +368,7 @@ export default function GestioneRitenute() {
             <thead className="tw-bg-slate-100">
               <tr>
                 <th className="tw-text-left tw-p-3">Numero</th>
+                <th className="tw-text-left tw-p-3">Tipo</th>
                 <th className="tw-text-left tw-p-3">Professionista</th>
                 <th className="tw-text-left tw-p-3">Lordo</th>
                 <th className="tw-text-left tw-p-3">Ritenuta</th>
@@ -321,6 +381,11 @@ export default function GestioneRitenute() {
               {ritenute.map((r) => (
                 <tr key={r._id} className="tw-border-b hover:tw-bg-slate-50">
                   <td className="tw-p-3 tw-font-mono">{r.numero}</td>
+                  <td className="tw-p-3">
+                    <span className={`tw-px-2 tw-py-1 tw-rounded tw-text-xs tw-font-semibold ${(r.tipo || 'abbraccio') === 'professionista' ? 'tw-bg-violet-100 tw-text-violet-700' : 'tw-bg-sky-100 tw-text-sky-700'}`}>
+                      {(r.tipo || 'abbraccio') === 'professionista' ? 'Prof → Abb' : 'Abb → Prof'}
+                    </span>
+                  </td>
                   <td className="tw-p-3">{r.datiProfessionista.firstName} {r.datiProfessionista.lastName}</td>
                   <td className="tw-p-3">{formatEuro(r.importoLordo)}</td>
                   <td className="tw-p-3">{formatEuro(r.importoRitenuta)}</td>

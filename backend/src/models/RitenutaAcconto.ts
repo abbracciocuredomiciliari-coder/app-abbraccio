@@ -12,6 +12,7 @@ export interface IDatiProfessionista {
 
 export interface IRitenutaAcconto extends Document {
   numero: string;
+  tipo: 'professionista' | 'abbraccio';
   data: Date;
   professionistaId?: Types.ObjectId;
   datiProfessionista: IDatiProfessionista;
@@ -49,6 +50,7 @@ const datiProfessionistaSchema = new Schema<IDatiProfessionista>(
 const ritenutaAccontoSchema = new Schema<IRitenutaAcconto>(
   {
     numero: { type: String, required: true, unique: true },
+    tipo: { type: String, enum: ['professionista', 'abbraccio'], default: 'abbraccio' },
     data: { type: Date, required: true, default: Date.now },
     professionistaId: { type: Schema.Types.ObjectId, ref: 'Staff', index: true },
     datiProfessionista: { type: datiProfessionistaSchema, required: true },
